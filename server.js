@@ -100,6 +100,21 @@ async function facebookDirect(url) {
   return null;
 }
 
+async function genericDirect(url) {
+  if (directCache.has(url)) return directCache.get(url);
+  const cb = await cobaltDirect(url);
+  if (cb) { cb.platform = /instagram/.test(url) ? 'instagram' : /tiktok/.test(url) ? 'tiktok' : 'youtube'; directCache.set(url, cb); return cb; }
+  try {
+    const r = await fetch('https://fb-resolver-zubair.vercel.app/api/extract?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(30000) });
+    const j = await r.json();
+    if (j.directUrl) {
+      const info = { title: j.title || 'Video', thumbnail: j.thumbnail || '', duration: j.duration || 0, uploader: '', platform: /instagram/.test(url) ? 'instagram' : 'youtube', resolvedUrl: url, directUrl: j.directUrl };
+      directCache.set(url, info); return info;
+    }
+  } catch {}
+  return null;
+}
+
 async function handleInfo(req, res) {
   let body = '';
   req.on('data', d => { body += d; if (body.length > 10000) req.destroy(); });
@@ -114,6 +129,10 @@ async function handleInfo(req, res) {
       if (/facebook\.com|fb\.watch/.test(url)) {
         const fb = await facebookDirect(url);
         if (fb) { const { directUrl, ...pub } = fb; infoCache.set(url, pub); return sendJson(res, 200, pub); }
+      }
+      if (/instagram\.com|tiktok\.com|youtube\.com|youtu\.be/.test(url)) {
+        const gd = await genericDirect(url);
+        if (gd) { const { directUrl, ...pub } = gd; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
       url = await resolveUrl(url);
       const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '10', url], 45000);
@@ -150,8 +169,8 @@ async function handleDownload(req, res, query) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-'));
   const cleanup = () => { active--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
   try {
-    if (/facebook\.com|fb\.watch/.test(url) && q !== 'audio') {
-      const fb = await facebookDirect(url);
+    if (/(facebook\.com|fb\.watch|instagram\.com|tiktok\.com|youtube\.com|youtu\.be)/.test(url) && q !== 'audio') {
+      const fb = /facebook\.com|fb\.watch/.test(url) ? await facebookDirect(url) : await genericDirect(url);
       if (fb) {
         const vr = await fetch(fb.directUrl, { signal: AbortSignal.timeout(120000) });
         if (vr.ok && vr.body) {
