@@ -1,0 +1,1 @@
+{"description":"Video Downloader — Developed by Zubair","engines":{"node":">=18"},"main":"server.js","name":"video-downloader-zubair","scripts":{"start":"node server.js"},"version":"1.0.0"}
