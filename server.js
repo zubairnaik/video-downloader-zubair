@@ -38,6 +38,7 @@ function friendlyError(stderr) {
 
 function runYtdlp(args, timeoutMs) {
   return new Promise((resolve) => {
+    try { if (require('fs').existsSync('/etc/secrets/cookies.txt')) args = ['--cookies', '/etc/secrets/cookies.txt', ...args]; } catch {}
     const p = spawn(YTDLP, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     const timer = setTimeout(() => { p.kill('SIGKILL'); }, timeoutMs);
