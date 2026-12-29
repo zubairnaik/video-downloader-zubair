@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Downloader — Developed by Zubair</title>
+<style>
+  *{box-sizing:border-box;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{background:#0f0f12;color:#f5f5f7;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
+  h1{font-size:clamp(28px,6vw,44px);font-weight:900;letter-spacing:-.5px}
+  .dev{color:#ff5a3c;font-weight:700;margin:6px 0 4px}
+  .sub{color:#a7a7b3;margin-bottom:22px;text-align:center}
+  .card{width:100%;max-width:560px;background:#1a1a20;border:1px solid #2b2b34;border-radius:20px;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
+  label{font-size:12px;font-weight:800;letter-spacing:1.5px;color:#a7a7b3}
+  textarea{width:100%;margin-top:8px;background:#101014;color:#fff;border:1px solid #34343f;border-radius:14px;padding:14px;font-size:16px;resize:none;outline:none;transition:border-color .2s}
+  textarea:focus{border-color:#ff5a3c}
+  .row{display:flex;gap:10px;margin-top:12px}
+  button{border:0;border-radius:14px;padding:15px 18px;font-size:16px;font-weight:800;cursor:pointer;transition:transform .15s,opacity .15s}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.55;cursor:wait}
+  .paste{background:#2b2b34;color:#fff;flex:0 0 auto}
+  .go{background:linear-gradient(135deg,#ff5a3c,#e83e1d);color:#fff;flex:1}
+  .chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .chip{background:#2b2b34;color:#ddd;padding:9px 14px;border-radius:999px;font-size:14px}
+  .chip.on{background:#ff5a3c;color:#fff}
+  .steps{display:flex;gap:8px;margin-top:16px}
+  .steps div{flex:1;background:#1a1a20;border:1px solid #2b2b34;border-radius:14px;padding:12px;font-size:13px;text-align:center;color:#cfcfd8}
+  #msg{margin-top:14px;font-size:15px;line-height:1.45;display:none;border-radius:14px;padding:13px 15px}
+  #msg.err{display:block;background:#3a1712;color:#ffb4a2;border:1px solid #6b2a1e}
+  #msg.ok{display:block;background:#12351f;color:#a7e8bd;border:1px solid #1f5c36}
+  #result{display:none;margin-top:16px;animation:pop .35s ease}
+  @keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  #thumb{width:100%;border-radius:14px;aspect-ratio:16/9;object-fit:cover;background:#101014}
+  #title{font-weight:800;font-size:17px;margin:12px 0 4px;line-height:1.35}
+  #meta{color:#a7a7b3;font-size:14px;margin-bottom:12px}
+  .dl{width:100%;background:#22c55e;color:#06280f}
+  .bar{height:6px;background:#2b2b34;border-radius:99px;overflow:hidden;margin-top:12px;display:none}
+  .bar i{display:block;height:100%;width:40%;background:#ff5a3c;border-radius:99px;animation:slide 1s infinite alternate ease-in-out}
+  @keyframes slide{from{margin-left:0}to{margin-left:60%}}
+  footer{margin-top:auto;padding-top:28px;color:#777784;font-size:14px}
+  footer b{color:#ff5a3c}
+</style>
+</head>
+<body>
+  <h1>Video Downloader</h1>
+  <div class="dev">Developed by Zubair</div>
+  <p class="sub">YouTube, Facebook, Instagram ya TikTok ki public video ka link paste karo, video download karo.</p>
+
+  <div class="card">
+    <label>VIDEO KA LINK</label>
+    <textarea id="url" rows="2" placeholder="https://... link yahan paste karo"></textarea>
+    <div class="row">
+      <button class="paste" id="paste">Paste</button>
+      <button class="go" id="go">Video Nikalo</button>
+    </div>
+    <div class="chips" id="chips">
+      <button class="chip on" data-q="best">Best Quality</button>
+      <button class="chip" data-q="720">720p</button>
+      <button class="chip" data-q="480">480p</button>
+      <button class="chip" data-q="audio">Sirf Awaz</button>
+    </div>
+    <div class="bar" id="bar"><i></i></div>
+    <div id="msg"></div>
+    <div id="result">
+      <img id="thumb" alt="">
+      <div id="title"></div>
+      <div id="meta"></div>
+      <button class="dl" id="dl">Download Karo</button>
+    </div>
+  </div>
+
+  <div class="steps" style="width:100%;max-width:560px">
+    <div>1. App se link copy karo</div>
+    <div>2. Yahan paste karo</div>
+    <div>3. Download dabao</div>
+  </div>
+
+  <footer>Developed by <b>Zubair</b> · Sirf public videos download hoti hain</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+let quality = 'best', currentUrl = '';
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => {
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
+  c.classList.add('on'); quality = c.dataset.q;
+});
+$('paste').onclick = async () => {
+  try { $('url').value = await navigator.clipboard.readText(); }
+  catch { show('Clipboard nahi khula, link khud paste karo.', 'err'); }
+};
+function show(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind; }
+function busy(on, label) { $('go').disabled = on; $('bar').style.display = on ? 'block' : 'none'; $('go').textContent = on ? label : 'Video Nikalo'; }
+$('go').onclick = async () => {
+  const url = $('url').value.trim();
+  if (!url) return show('Pehle video ka link paste karo.', 'err');
+  $('result').style.display = 'none'; $('msg').className = ''; busy(true, 'Video dhoond raha hoon...');
+  try {
+    const r = await fetch('/api/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Video nahi mili.');
+    currentUrl = url;
+    $('thumb').src = j.thumbnail || '';
+    $('thumb').style.display = j.thumbnail ? 'block' : 'none';
+    $('title').textContent = j.title;
+    const mins = j.duration ? Math.floor(j.duration / 60) + ':' + String(j.duration % 60).padStart(2, '0') : '';
+    $('meta').textContent = [j.uploader, mins].filter(Boolean).join(' · ');
+    $('result').style.display = 'block';
+    show('Video mil gayi! Ab Download dabao.', 'ok');
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (e) { show(e.message, 'err'); }
+  finally { busy(false); }
+};
+$('dl').onclick = () => {
+  if (!currentUrl) return;
+  show('Download shuru ho raha hai, page khula rakho...', 'ok');
+  window.location.href = '/api/download?url=' + encodeURIComponent(currentUrl) + '&q=' + quality;
+};
+</script>
+</body>
+</html>
