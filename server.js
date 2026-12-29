@@ -53,6 +53,11 @@ async function resolveUrl(url) {
   // Facebook share/v link ko reel link mein badlo (app wala rasta)
   if (!/facebook\.com\/share\//i.test(url)) return url;
   try {
+    const rr = await fetch('https://fb-resolver-zubair.vercel.app/api/resolve?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(10000) });
+    const jj = await rr.json();
+    if (jj.final && /facebook\.com\/(reel|watch|videos)/.test(jj.final)) return jj.final.split('?')[0];
+  } catch {}
+  try {
     const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(8000),
       headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) [FBAN/FB4A;FBAV/450.0.0.0.0;]' } });
     if (r.url && /facebook\.com\/(reel|watch|videos)/.test(r.url)) return r.url.split('?')[0];
