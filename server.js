@@ -61,8 +61,22 @@ async function resolveUrl(url) {
 }
 
 const directCache = new Map();
+const COBALT = process.env.COBALT_URL || 'https://cobalt-zubair.onrender.com/';
+async function cobaltDirect(url) {
+  try {
+    const r = await fetch(COBALT, { method: 'POST', signal: AbortSignal.timeout(25000),
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, videoQuality: '720' }) });
+    const j = await r.json();
+    if (j && j.url && (j.status === 'redirect' || j.status === 'tunnel'))
+      return { title: 'Video', thumbnail: '', duration: 0, uploader: '', platform: 'facebook', resolvedUrl: url, directUrl: j.url };
+  } catch {}
+  return null;
+}
 async function facebookDirect(url) {
   url = await resolveUrl(url);
+  const cb = await cobaltDirect(url);
+  if (cb) { directCache.set(url, cb); return cb; }
   if (directCache.has(url)) return directCache.get(url);
   const id = (url.match(/(?:reel|videos|watch\/?\?v=)\/?(\d+)/) || [])[1];
   const targets = id ? [`https://www.facebook.com/watch/?v=${id}`, `https://m.facebook.com/reel/${id}/`] : [url];
