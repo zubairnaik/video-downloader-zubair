@@ -60,6 +60,27 @@ async function resolveUrl(url) {
   return url;
 }
 
+const directCache = new Map();
+async function facebookDirect(url) {
+  url = await resolveUrl(url);
+  if (directCache.has(url)) return directCache.get(url);
+  const id = (url.match(/(?:reel|videos|watch\/?\?v=)\/?(\d+)/) || [])[1];
+  const targets = id ? [`https://www.facebook.com/watch/?v=${id}`, `https://m.facebook.com/reel/${id}/`] : [url];
+  for (const t of targets) {
+    try {
+      const r = await fetch(t, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' } });
+      const html = await r.text();
+      const pick = (p) => { const m = html.match(new RegExp(`property="og:${p}" content="([^"]+)"`)); return m ? m[1].replace(/&amp;/g, '&') : ''; };
+      const video = pick('video');
+      if (video) {
+        const info = { title: pick('title') || 'Facebook Video', thumbnail: pick('image'), duration: 0, uploader: '', platform: 'facebook', resolvedUrl: url, directUrl: video };
+        directCache.set(url, info); return info;
+      }
+    } catch {}
+  }
+  return null;
+}
+
 async function handleInfo(req, res) {
   let body = '';
   req.on('data', d => { body += d; if (body.length > 10000) req.destroy(); });
@@ -71,6 +92,10 @@ async function handleInfo(req, res) {
     if (active >= 3) return sendJson(res, 429, { error: 'Server busy hai, thodi der baad try karo.' });
     active++;
     try {
+      if (/facebook\.com|fb\.watch/.test(url)) {
+        const fb = await facebookDirect(url);
+        if (fb) { const { directUrl, ...pub } = fb; infoCache.set(url, pub); return sendJson(res, 200, pub); }
+      }
       url = await resolveUrl(url);
       const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '10', url], 45000);
       if (r.code !== 0) return sendJson(res, 422, { error: friendlyError(r.err) });
@@ -106,6 +131,19 @@ async function handleDownload(req, res, query) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-'));
   const cleanup = () => { active--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
   try {
+    if (/facebook\.com|fb\.watch/.test(url) && q !== 'audio') {
+      const fb = await facebookDirect(url);
+      if (fb) {
+        const vr = await fetch(fb.directUrl, { signal: AbortSignal.timeout(120000) });
+        if (vr.ok && vr.body) {
+          res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="facebook-video.mp4"', ...(vr.headers.get('content-length') ? { 'Content-Length': vr.headers.get('content-length') } : {}) });
+          const { Readable } = require('stream');
+          Readable.fromWeb(vr.body).pipe(res);
+          res.on('close', () => { active--; });
+          return;
+        }
+      }
+    }
     url = await resolveUrl(url);
     const args = ['-f', FORMATS[q], '--no-playlist', '--no-warnings', '--socket-timeout', '15', '-N', '8', '--retries', '3',
       '--max-filesize', '300M', '-o', path.join(dir, '%(title).60s.%(ext)s')];
