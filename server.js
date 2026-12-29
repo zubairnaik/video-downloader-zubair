@@ -48,6 +48,18 @@ function runYtdlp(args, timeoutMs) {
   });
 }
 
+const infoCache = new Map();
+async function resolveUrl(url) {
+  // Facebook share/v link ko reel link mein badlo (app wala rasta)
+  if (!/facebook\.com\/share\//i.test(url)) return url;
+  try {
+    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(8000),
+      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) [FBAN/FB4A;FBAV/450.0.0.0.0;]' } });
+    if (r.url && /facebook\.com\/(reel|watch|videos)/.test(r.url)) return r.url.split('?')[0];
+  } catch {}
+  return url;
+}
+
 async function handleInfo(req, res) {
   let body = '';
   req.on('data', d => { body += d; if (body.length > 10000) req.destroy(); });
@@ -55,19 +67,24 @@ async function handleInfo(req, res) {
     let url;
     try { url = JSON.parse(body).url; } catch { return sendJson(res, 400, { error: 'Link sahi nahi hai.' }); }
     if (!validUrl(url)) return sendJson(res, 400, { error: 'Sirf YouTube, Facebook, Instagram ya TikTok ka public link paste karo.' });
+    if (infoCache.has(url)) return sendJson(res, 200, infoCache.get(url));
     if (active >= 3) return sendJson(res, 429, { error: 'Server busy hai, thodi der baad try karo.' });
     active++;
     try {
-      const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '15', url], 60000);
+      url = await resolveUrl(url);
+      const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '10', url], 45000);
       if (r.code !== 0) return sendJson(res, 422, { error: friendlyError(r.err) });
       const j = JSON.parse(r.out);
-      sendJson(res, 200, {
+      const info = {
         title: j.title || 'Video',
         thumbnail: j.thumbnail || '',
         duration: j.duration || 0,
         uploader: j.uploader || j.channel || '',
         platform: (j.extractor_key || '').toLowerCase(),
-      });
+        resolvedUrl: url,
+      };
+      infoCache.set(url, info); if (infoCache.size > 100) infoCache.delete(infoCache.keys().next().value);
+      sendJson(res, 200, info);
     } catch { sendJson(res, 500, { error: 'Video nahi mil saki. Dobara try karo.' }); }
     finally { active--; }
   });
@@ -81,7 +98,7 @@ const FORMATS = {
 };
 
 async function handleDownload(req, res, query) {
-  const url = query.get('url') || '';
+  let url = query.get('url') || '';
   const q = FORMATS[query.get('q')] ? query.get('q') : 'best';
   if (!validUrl(url)) return sendJson(res, 400, { error: 'Sirf YouTube, Facebook, Instagram ya TikTok ka public link paste karo.' });
   if (active >= 2) return sendJson(res, 429, { error: 'Server busy hai, thodi der baad try karo.' });
@@ -89,7 +106,8 @@ async function handleDownload(req, res, query) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-'));
   const cleanup = () => { active--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
   try {
-    const args = ['-f', FORMATS[q], '--no-playlist', '--no-warnings', '--socket-timeout', '20',
+    url = await resolveUrl(url);
+    const args = ['-f', FORMATS[q], '--no-playlist', '--no-warnings', '--socket-timeout', '15', '-N', '8', '--retries', '3',
       '--max-filesize', '300M', '-o', path.join(dir, '%(title).60s.%(ext)s')];
     if (q !== 'audio') args.push('--merge-output-format', 'mp4');
     args.push(url);
