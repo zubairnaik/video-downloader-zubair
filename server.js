@@ -131,7 +131,7 @@ async function handleInfo(req, res) {
         const fb = await facebookDirect(url);
         if (fb) { const { directUrl, ...pub } = fb; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
-      if (/instagram\.com|tiktok\.com|youtube\.com|youtu\.be/.test(url)) {
+      if (/instagram\.com|tiktok\.com/.test(url)) {
         const gd = await genericDirect(url);
         if (gd) { const { directUrl, ...pub } = gd; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
@@ -170,7 +170,7 @@ async function handleDownload(req, res, query) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-'));
   const cleanup = () => { active--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
   try {
-    if (/(facebook\.com|fb\.watch|instagram\.com|tiktok\.com|youtube\.com|youtu\.be)/.test(url) && q !== 'audio') {
+    if (/(facebook\.com|fb\.watch|instagram\.com|tiktok\.com)/.test(url) && q !== 'audio') {
       const fb = /facebook\.com|fb\.watch/.test(url) ? await facebookDirect(url) : await genericDirect(url);
       if (fb) {
         const vr = await fetch(fb.directUrl, { signal: AbortSignal.timeout(120000) });
