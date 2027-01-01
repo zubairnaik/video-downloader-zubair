@@ -116,6 +116,139 @@ async function genericDirect(url) {
   return null;
 }
 
+// ---- YouTube free route: public Invidious/Piped instances (Render IP is bot-blocked by YouTube) ----
+const ytCache = new Map(); // videoId -> {info, videos:[{height,url,size}], audios:[{bitrate,url,size}], at}
+function youtubeId(url) {
+  try {
+    const u = new URL(url);
+    if (/youtu\.be$/i.test(u.hostname)) return u.pathname.split('/')[1] || null;
+    if (u.searchParams.get('v')) return u.searchParams.get('v');
+    const m = u.pathname.match(/\/(shorts|live|embed|v)\/([\w-]{6,})/);
+    return m ? m[2] : null;
+  } catch { return null; }
+}
+const INVIDIOUS_SEED = ['https://yt.chocolatemoo53.com', 'https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://invidious.tiekoetter.com'];
+let invidiousList = INVIDIOUS_SEED, invidiousAt = 0;
+async function invidiousInstances() {
+  if (Date.now() - invidiousAt < 3600e3) return invidiousList;
+  invidiousAt = Date.now();
+  try {
+    const r = await fetch('https://api.invidious.io/instances.json', { signal: AbortSignal.timeout(8000) });
+    const j = await r.json();
+    const found = j.filter(([, i]) => i && i.type === 'https' && i.api).map(([, i]) => i.uri.replace(/\/$/, ''));
+    invidiousList = [...new Set([...found, ...INVIDIOUS_SEED])];
+  } catch {}
+  return invidiousList;
+}
+async function youtubeViaInvidious(id) {
+  for (const base of await invidiousInstances()) {
+    try {
+      const r = await fetch(`${base}/api/v1/videos/${id}`, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const adapt = j.adaptiveFormats || [];
+      const videos = adapt.filter(a => /^video\/mp4/.test(a.type || '') && /avc1/.test(a.type || ''))
+        .map(a => ({ height: parseInt(a.qualityLabel) || 0, url: a.url, size: parseInt(a.clen) || 0 }))
+        .filter(v => v.height && v.url).sort((x, y) => y.height - x.height);
+      const audios = adapt.filter(a => /^audio\/mp4/.test(a.type || ''))
+        .map(a => ({ bitrate: parseInt(a.bitrate) || 0, url: a.url, size: parseInt(a.clen) || 0 }))
+        .filter(a => a.url).sort((x, y) => y.bitrate - x.bitrate);
+      const muxed = (j.formatStreams || []).filter(f => f.url)
+        .map(f => ({ height: parseInt(f.qualityLabel) || 360, url: f.url, size: 0, muxed: true }));
+      if (!videos.length && !muxed.length) continue;
+      const thumb = (j.videoThumbnails || []).find(t => t.quality === 'maxres') || (j.videoThumbnails || [])[0];
+      return {
+        info: { title: j.title || 'YouTube Video', thumbnail: thumb ? thumb.url : '', duration: j.lengthSeconds || 0, uploader: j.author || '', platform: 'youtube' },
+        videos: [...videos, ...muxed], audios, at: Date.now(),
+      };
+    } catch {}
+  }
+  return null;
+}
+const PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.yt'];
+async function youtubeViaPiped(id) {
+  for (const base of PIPED) {
+    try {
+      const r = await fetch(`${base}/streams/${id}`, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const videos = (j.videoStreams || []).filter(v => v.url && /mp4/i.test(v.format || ''))
+        .map(v => ({ height: parseInt(v.quality) || 0, url: v.url, size: 0, muxed: !v.videoOnly }))
+        .filter(v => v.height).sort((x, y) => y.height - x.height);
+      const audios = (j.audioStreams || []).filter(a => a.url && /m4a|mp4/i.test(a.format || a.mimeType || ''))
+        .map(a => ({ bitrate: a.bitrate || 0, url: a.url, size: 0 })).sort((x, y) => y.bitrate - x.bitrate);
+      if (!videos.length) continue;
+      return {
+        info: { title: j.title || 'YouTube Video', thumbnail: j.thumbnailUrl || '', duration: j.duration || 0, uploader: j.uploader || '', platform: 'youtube' },
+        videos, audios, at: Date.now(),
+      };
+    } catch {}
+  }
+  return null;
+}
+async function youtubeResolve(url) {
+  const id = youtubeId(url);
+  if (!id) return null;
+  const hit = ytCache.get(id);
+  if (hit && Date.now() - hit.at < 1800e3) return hit;
+  const got = (await youtubeViaInvidious(id)) || (await youtubeViaPiped(id));
+  if (got) { ytCache.set(id, got); if (ytCache.size > 50) ytCache.delete(ytCache.keys().next().value); }
+  return got;
+}
+// googlevideo throttles single connections; parallel range chunks are far faster
+async function downloadChunked(url, outFile, knownSize) {
+  let total = knownSize || 0;
+  if (!total) {
+    const head = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20000) });
+    total = parseInt(head.headers.get('content-length')) || 0;
+  }
+  if (!total) { // fallback: plain stream
+    const r = await fetch(url, { signal: AbortSignal.timeout(600000) });
+    if (!r.ok || !r.body) throw new Error('download failed');
+    const { Readable } = require('stream');
+    const { pipeline } = require('stream/promises');
+    await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(outFile));
+    return fs.statSync(outFile).size;
+  }
+  if (total > MAX_BYTES) throw new Error('too big');
+  const CHUNK = 4 * 1024 * 1024, parts = Math.ceil(total / CHUNK);
+  const fd = fs.openSync(outFile, 'w');
+  try {
+    let next = 0;
+    async function worker() {
+      while (next < parts) {
+        const i = next++, start = i * CHUNK, end = Math.min(start + CHUNK - 1, total - 1);
+        let buf = null;
+        for (let attempt = 0; attempt < 3 && !buf; attempt++) {
+          try {
+            const r = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, signal: AbortSignal.timeout(60000) });
+            if (r.status !== 206 && r.status !== 200) continue;
+            const b = Buffer.from(await r.arrayBuffer());
+            if (b.length === end - start + 1) buf = b;
+          } catch {}
+        }
+        if (!buf) throw new Error('chunk failed');
+        fs.writeSync(fd, buf, 0, buf.length, start);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, parts) }, worker));
+  } finally { fs.closeSync(fd); }
+  return total;
+}
+function runFfmpegMux(videoUrl, audioUrl, outFile, timeoutMs) {
+  return new Promise((resolve) => {
+    const args = ['-y', '-loglevel', 'error', '-i', videoUrl];
+    if (audioUrl) args.push('-i', audioUrl, '-map', '0:v:0', '-map', '1:a:0');
+    args.push('-c', 'copy', '-movflags', '+faststart', outFile);
+    const p = spawn(process.env.FFMPEG_BIN || 'ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    const timer = setTimeout(() => p.kill('SIGKILL'), timeoutMs);
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', e => { clearTimeout(timer); resolve({ code: -1, err: String(e) }); });
+    p.on('close', code => { clearTimeout(timer); resolve({ code, err }); });
+  });
+}
+
 async function handleInfo(req, res) {
   let body = '';
   req.on('data', d => { body += d; if (body.length > 10000) req.destroy(); });
@@ -134,6 +267,10 @@ async function handleInfo(req, res) {
       if (/instagram\.com|tiktok\.com/.test(url)) {
         const gd = await genericDirect(url);
         if (gd) { const { directUrl, ...pub } = gd; infoCache.set(url, pub); return sendJson(res, 200, pub); }
+      }
+      if (/youtube\.com|youtu\.be/.test(url)) {
+        const yt = await youtubeResolve(url);
+        if (yt) { const pub = { ...yt.info, resolvedUrl: url }; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
       url = await resolveUrl(url);
       const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '10', url], 45000);
@@ -180,6 +317,53 @@ async function handleDownload(req, res, query) {
           Readable.fromWeb(vr.body).pipe(res);
           res.on('close', () => { active--; });
           return;
+        }
+      }
+    }
+    if (/youtube\.com|youtu\.be/.test(url)) {
+      const yt = await youtubeResolve(url);
+      if (yt) {
+        const safeName = (yt.info.title || 'youtube-video').replace(/[^\w.\- ]+/g, '').trim().slice(0, 60) || 'youtube-video';
+        if (q === 'audio' && yt.audios.length) {
+          const audioFile = path.join(dir, 'audio.m4a');
+          try {
+            const size = await downloadChunked(yt.audios[0].url, audioFile, yt.audios[0].size);
+            res.writeHead(200, { 'Content-Type': 'audio/mp4', 'Content-Length': size, 'Content-Disposition': `attachment; filename="${safeName}.m4a"` });
+            const stream = fs.createReadStream(audioFile);
+            stream.pipe(res);
+            stream.on('close', cleanup);
+            res.on('close', () => stream.destroy());
+            return;
+          } catch {}
+        } else if (q !== 'audio') {
+          const cap = q === 'best' ? 1080 : parseInt(q);
+          let pick = yt.videos.find(v => v.height <= cap) || yt.videos[yt.videos.length - 1];
+          while (pick && pick.size && yt.audios[0] && pick.size + yt.audios[0].size > MAX_BYTES) {
+            const lower = yt.videos.filter(v => v.height < pick.height);
+            if (!lower.length) break;
+            pick = lower[0];
+          }
+          if (pick && !(pick.size && pick.size > MAX_BYTES)) {
+            const outFile = path.join(dir, 'video.mp4');
+            const vFile = path.join(dir, 'v.mp4'), aFile = path.join(dir, 'a.m4a');
+            let mux = { code: -1 };
+            try {
+              const jobs = [downloadChunked(pick.url, vFile, pick.size)];
+              if (!pick.muxed && yt.audios[0]) jobs.push(downloadChunked(yt.audios[0].url, aFile, yt.audios[0].size));
+              await Promise.all(jobs);
+              mux = await runFfmpegMux(vFile, (!pick.muxed && yt.audios[0]) ? aFile : null, outFile, 5 * 60 * 1000);
+            } catch {}
+            if (mux.code === 0 && fs.existsSync(outFile)) {
+              const size = fs.statSync(outFile).size;
+              if (size > MAX_BYTES) { cleanup(); return sendJson(res, 413, { error: 'Video bohat bari hai (300 MB se zyada). Choti quality choose karo.' }); }
+              res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': size, 'Content-Disposition': `attachment; filename="${safeName}.mp4"` });
+              const stream = fs.createReadStream(outFile);
+              stream.pipe(res);
+              stream.on('close', cleanup);
+              res.on('close', () => stream.destroy());
+              return;
+            }
+          }
         }
       }
     }
