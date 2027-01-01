@@ -71,7 +71,7 @@ const directCache = new Map();
 const COBALT = process.env.COBALT_URL || 'https://cobalt-zubair.onrender.com/';
 async function cobaltDirect(url) {
   try {
-    const r = await fetch(COBALT, { method: 'POST', signal: AbortSignal.timeout(25000),
+    const r = await fetch(COBALT, { method: 'POST', signal: AbortSignal.timeout(12000),
       headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ url, videoQuality: '720' }) });
     const j = await r.json();
@@ -131,7 +131,7 @@ async function genericDirect(rawUrl) {
   const winner = await Promise.race([
     cobaltDirect(url).then(cb => cb ? { ...cb, platform: /instagram/.test(url) ? 'instagram' : /tiktok/.test(url) ? 'tiktok' : 'youtube' } : new Promise(() => {})),
     vercelExtract(url).then(v => v || new Promise(() => {})),
-    new Promise(r => setTimeout(() => r(null), 30000)),
+    new Promise(r => setTimeout(() => r(null), 12000)),
   ]);
   if (winner) { directCache.set(url, winner); return winner; }
   // RapidAPI backup (2 credits, only when free routes fail)
@@ -505,7 +505,10 @@ async function handleDownload(req, res, query) {
       if (fb) {
         const vr = await fetch(fb.directUrl, { signal: AbortSignal.timeout(120000) });
         if (vr.ok && vr.body) {
-          res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="facebook-video.mp4"', ...(vr.headers.get('content-length') ? { 'Content-Length': vr.headers.get('content-length') } : {}) });
+          const ct = (vr.headers.get('content-type') || 'video/mp4').split(';')[0];
+          const ext = ct.includes('webp') ? 'webp' : ct.includes('jpeg') || ct.includes('jpg') ? 'jpg' : ct.includes('png') ? 'png' : 'mp4';
+          const fname = (fb.platform || 'video') + (ext === 'mp4' ? '-video.mp4' : '-photo.' + ext);
+          res.writeHead(200, { 'Content-Type': ct, 'Content-Disposition': `attachment; filename="${fname}"`, ...(vr.headers.get('content-length') ? { 'Content-Length': vr.headers.get('content-length') } : {}) });
           const { Readable } = require('stream');
           Readable.fromWeb(vr.body).pipe(res);
           res.on('close', cleanup);
