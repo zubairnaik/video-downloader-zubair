@@ -1,81 +1,364 @@
 <!DOCTYPE html>
-<html lang="ur">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Video Downloader — Developed by Zubair</title>
+<title>Video Downloader — Download Facebook & Instagram Videos | Developed by Zubair</title>
+<meta name="description" content="Download public Facebook and Instagram videos in HD. Free forever, no login, no added watermark. Developed by Zubair.">
 <style>
-  *{box-sizing:border-box;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-  body{background:#0f0f12;color:#f5f5f7;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-  h1{font-size:clamp(28px,6vw,44px);font-weight:900;letter-spacing:-.5px}
-  .dev{color:#ff5a3c;font-weight:700;margin:6px 0 4px}
-  .sub{color:#a7a7b3;margin-bottom:22px;text-align:center}
-  .card{width:100%;max-width:560px;background:#1a1a20;border:1px solid #2b2b34;border-radius:20px;padding:18px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
-  label{font-size:12px;font-weight:800;letter-spacing:1.5px;color:#a7a7b3}
-  textarea{width:100%;margin-top:8px;background:#101014;color:#fff;border:1px solid #34343f;border-radius:14px;padding:14px;font-size:16px;resize:none;outline:none;transition:border-color .2s}
-  textarea:focus{border-color:#ff5a3c}
-  .row{display:flex;gap:10px;margin-top:12px}
-  button{border:0;border-radius:14px;padding:15px 18px;font-size:16px;font-weight:800;cursor:pointer;transition:transform .15s,opacity .15s}
+  *{box-sizing:border-box;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth;background:#05070f}
+  body{color:#eef2ff;min-height:100vh;overflow-x:hidden;background:
+    radial-gradient(900px 520px at 50% -180px,rgba(59,91,255,.38),transparent 62%),
+    radial-gradient(700px 460px at 88% 8%,rgba(139,61,255,.26),transparent 60%),
+    radial-gradient(640px 500px at 4% 34%,rgba(0,194,255,.13),transparent 60%),
+    linear-gradient(180deg,#070a18 0%,#05070f 44%,#04050c 100%)}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;
+    background-image:linear-gradient(rgba(148,178,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(148,178,255,.05) 1px,transparent 1px);
+    background-size:52px 52px;
+    -webkit-mask-image:radial-gradient(ellipse 95% 58% at 50% 0%,#000 26%,transparent 80%);
+            mask-image:radial-gradient(ellipse 95% 58% at 50% 0%,#000 26%,transparent 80%)}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px 54px;position:relative;z-index:1}
+
+  /* ---------- NAV ---------- */
+  nav{display:flex;align-items:center;gap:12px;padding:18px 2px}
+  .brand{display:flex;align-items:center;gap:11px;font-weight:850;font-size:17px;letter-spacing:-.3px}
+  .brand .mark{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto;
+    background:linear-gradient(140deg,#2f7bff,#6d3dff 70%,#9b3dff);
+    box-shadow:0 8px 24px rgba(80,90,255,.5),inset 0 1px 0 rgba(255,255,255,.45)}
+  .brand .mark svg{width:20px;height:20px}
+  .brand small{display:block;font-size:11.5px;font-weight:700;color:#8fa3d9;letter-spacing:.6px;text-transform:uppercase}
+  nav .sp{flex:1}
+  .navlink{color:#aebadd;font-size:14.5px;font-weight:650;text-decoration:none;padding:10px 6px}
+  .navlink:hover{color:#fff}
+  .freebadge{font-size:12.5px;font-weight:850;letter-spacing:.8px;color:#7ee2ff;padding:8px 14px;border-radius:999px;
+    border:1px solid rgba(80,200,255,.45);background:rgba(0,160,255,.10);box-shadow:0 0 18px rgba(0,170,255,.22)}
+  @media(max-width:640px){.navlink{display:none}}
+
+  /* ---------- HERO ---------- */
+  .hero{text-align:center;padding:44px 0 8px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:750;color:#b9c8ff;
+    padding:8px 16px;border-radius:999px;border:1px solid rgba(140,170,255,.32);background:rgba(90,120,255,.10);backdrop-filter:blur(8px)}
+  .eyebrow .dot{width:8px;height:8px;border-radius:50%;background:#34e0a1;box-shadow:0 0 10px #34e0a1;animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  h1{margin-top:24px;font-size:clamp(42px,8.4vw,84px);font-weight:900;letter-spacing:-2.2px;line-height:1.02}
+  h1 .grad{background:linear-gradient(92deg,#57b6ff 0%,#5f7bff 42%,#a259ff 78%,#d16bff 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{margin:20px auto 0;max-width:600px;color:#a7b3d9;font-size:clamp(16px,2.4vw,19px);line-height:1.6}
+  .sub b{color:#e6ecff}
+
+  /* ---------- GLOWING PILL BAR ---------- */
+  .tool{max-width:780px;margin:36px auto 0}
+  .pill{display:flex;align-items:center;gap:8px;padding:8px;border-radius:999px;position:relative;
+    background:rgba(13,17,36,.82);border:1px solid rgba(140,170,255,.34);backdrop-filter:blur(18px);
+    box-shadow:0 0 0 1px rgba(90,130,255,.12),0 24px 60px rgba(0,0,0,.6),0 0 44px rgba(80,110,255,.28),inset 0 1px 0 rgba(255,255,255,.14);
+    transition:box-shadow .25s,border-color .25s}
+  .pill:focus-within{border-color:rgba(120,190,255,.75);
+    box-shadow:0 0 0 4px rgba(70,140,255,.22),0 24px 60px rgba(0,0,0,.6),0 0 60px rgba(90,130,255,.45),inset 0 1px 0 rgba(255,255,255,.16)}
+  .pill .linkic{flex:0 0 auto;margin-left:14px;color:#7f93c9;display:grid;place-items:center}
+  .pill .linkic svg{width:20px;height:20px}
+  #url{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font-size:16.5px;padding:14px 2px}
+  #url::placeholder{color:#7283ad}
+  button{border:0;cursor:pointer;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    transition:transform .15s,opacity .15s,box-shadow .2s,background .2s}
   button:active{transform:scale(.97)}
-  button:disabled{opacity:.55;cursor:wait}
-  .paste{background:#2b2b34;color:#fff;flex:0 0 auto}
-  .go{background:linear-gradient(135deg,#ff5a3c,#e83e1d);color:#fff;flex:1}
-  .chips{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-  .chip{background:#2b2b34;color:#ddd;padding:9px 14px;border-radius:999px;font-size:14px}
-  .chip.on{background:#ff5a3c;color:#fff}
-  .steps{display:flex;gap:8px;margin-top:16px}
-  .steps div{flex:1;background:#1a1a20;border:1px solid #2b2b34;border-radius:14px;padding:12px;font-size:13px;text-align:center;color:#cfcfd8}
-  #msg{margin-top:14px;font-size:15px;line-height:1.45;display:none;border-radius:14px;padding:13px 15px}
-  #msg.err{display:block;background:#3a1712;color:#ffb4a2;border:1px solid #6b2a1e}
-  #msg.ok{display:block;background:#12351f;color:#a7e8bd;border:1px solid #1f5c36}
-  #result{display:none;margin-top:16px;animation:pop .35s ease}
-  @keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-  #thumb{width:100%;border-radius:14px;aspect-ratio:16/9;object-fit:cover;background:#101014}
-  #title{font-weight:800;font-size:17px;margin:12px 0 4px;line-height:1.35}
-  #meta{color:#a7a7b3;font-size:14px;margin-bottom:12px}
-  .dl{width:100%;background:#22c55e;color:#06280f}
-  .bar{height:6px;background:#2b2b34;border-radius:99px;overflow:hidden;margin-top:12px;display:none}
-  .bar i{display:block;height:100%;width:40%;background:#ff5a3c;border-radius:99px;animation:slide 1s infinite alternate ease-in-out}
-  @keyframes slide{from{margin-left:0}to{margin-left:60%}}
-  footer{margin-top:auto;padding-top:28px;color:#777784;font-size:14px}
-  footer b{color:#ff5a3c}
+  button:disabled{opacity:.6;cursor:wait}
+  button svg{width:18px;height:18px;flex:0 0 auto}
+  .paste{flex:0 0 auto;white-space:nowrap;background:rgba(255,255,255,.08);color:#dbe6ff;border:1px solid rgba(160,190,255,.28);
+    border-radius:999px;padding:14px 20px;font-size:15px;min-height:50px}
+  .paste:hover{background:rgba(255,255,255,.15)}
+  .go{flex:0 0 auto;white-space:nowrap;color:#fff;border-radius:999px;padding:15px 28px;font-size:16px;min-height:52px;
+    background:linear-gradient(92deg,#1e8cff,#4f5bff 52%,#8b3dff);
+    box-shadow:0 12px 34px rgba(80,100,255,.55),inset 0 1px 0 rgba(255,255,255,.45)}
+  .go:hover{box-shadow:0 16px 42px rgba(90,110,255,.7),inset 0 1px 0 rgba(255,255,255,.45)}
+  @media(max-width:560px){
+    .pill{flex-wrap:wrap;border-radius:28px;padding:10px}
+    .pill .linkic{display:none}
+    #url{flex:1 1 100%;padding:12px 14px 8px}
+    .paste{flex:0 0 auto}
+    .go{flex:1}
+  }
+
+  .segmented{display:flex;gap:4px;max-width:520px;margin:20px auto 0;padding:5px;border-radius:999px;
+    background:rgba(255,255,255,.055);border:1px solid rgba(160,190,255,.20);backdrop-filter:blur(10px)}
+  .chip{flex:1;background:transparent;color:#9fb0d8;border-radius:999px;padding:11px 6px;font-size:14px;min-height:44px;white-space:nowrap}
+  .chip:hover{color:#fff}
+  .chip.on{color:#fff;background:linear-gradient(92deg,#1e8cff,#6d3dff);box-shadow:0 8px 22px rgba(80,100,255,.5)}
+  @media(max-width:420px){.chip{font-size:13px;padding:11px 2px}}
+
+  .badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+  .badge{display:flex;align-items:center;gap:9px;padding:9px 18px 9px 11px;border-radius:999px;font-weight:800;font-size:15px;
+    border:1px solid rgba(170,200,255,.26);background:rgba(255,255,255,.06);backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .badge .ic{width:27px;height:27px;border-radius:8px;display:grid;place-items:center}
+  .badge .ic svg{width:16px;height:16px}
+  .badge.fb .ic{background:linear-gradient(145deg,#2b8bff,#1663d9)}
+  .badge.ig .ic{background:linear-gradient(45deg,#f9a03f,#ec2e7e 55%,#8b3dff)}
+  .trustline{margin-top:16px;text-align:center;color:#7e8fb8;font-size:13.5px;font-weight:650}
+  .trustline b{color:#a9ecc0}
+
+  .bar{height:7px;background:rgba(255,255,255,.10);border-radius:99px;overflow:hidden;margin:20px auto 0;max-width:780px;display:none}
+  .bar i{display:block;height:100%;width:42%;border-radius:99px;background:linear-gradient(90deg,#1e8cff,#6d3dff,#c44dff);animation:slide 1s infinite alternate ease-in-out}
+  @keyframes slide{from{margin-left:0}to{margin-left:58%}}
+  #msg{max-width:780px;margin:18px auto 0;font-size:15px;line-height:1.55;display:none;border-radius:16px;padding:14px 18px;font-weight:650;text-align:center}
+  #msg.err{display:block;background:rgba(255,77,60,.13);color:#ffc0b2;border:1px solid rgba(255,110,85,.45)}
+  #msg.ok{display:block;background:rgba(34,220,150,.12);color:#a9ecc0;border:1px solid rgba(74,222,170,.42)}
+
+  #result{display:none;max-width:640px;margin:26px auto 0;padding:18px;border-radius:26px;animation:pop .45s cubic-bezier(.2,.9,.3,1.15);
+    background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
+    border:1px solid rgba(170,200,255,.28);backdrop-filter:blur(16px);box-shadow:0 30px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2)}
+  @keyframes pop{from{opacity:0;transform:translateY(16px) scale(.985)}to{opacity:1;transform:none}}
+  .thumbwrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.16)}
+  #thumb{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#0c1022}
+  .play{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:linear-gradient(180deg,transparent 52%,rgba(0,0,0,.5))}
+  .play span{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:rgba(8,12,30,.55);
+    border:1.5px solid rgba(255,255,255,.7);backdrop-filter:blur(4px);box-shadow:0 0 30px rgba(90,140,255,.5)}
+  .play svg{width:25px;height:25px;margin-left:3px}
+  #title{font-weight:850;font-size:18px;margin:16px 2px 5px;line-height:1.4;letter-spacing:-.2px}
+  #meta{color:#93a5cf;font-size:14.5px;margin:0 2px 16px}
+  .dl{width:100%;color:#04140b;border-radius:16px;padding:17px;font-size:17px;min-height:56px;
+    background:linear-gradient(92deg,#3ee6a8,#1fce7e 60%,#12b76a);box-shadow:0 14px 34px rgba(30,220,150,.4),inset 0 1px 0 rgba(255,255,255,.55)}
+
+  /* ---------- FLOATING SHOWCASE ---------- */
+  .showcase{position:relative;max-width:860px;margin:64px auto 0;height:340px}
+  .phone{position:absolute;left:50%;top:0;width:196px;height:392px;transform:translateX(-50%) rotate(-3deg);
+    border-radius:36px;padding:10px;background:linear-gradient(160deg,#1b2242,#0a0e22);
+    border:1px solid rgba(170,200,255,.4);box-shadow:0 40px 90px rgba(0,0,0,.65),0 0 60px rgba(80,110,255,.3)}
+  .phone .screen{height:100%;border-radius:28px;overflow:hidden;position:relative;
+    background:radial-gradient(220px 160px at 50% 0%,rgba(90,140,255,.5),transparent 65%),linear-gradient(180deg,#101736,#070a1c);
+    display:flex;flex-direction:column;align-items:center;padding:26px 16px}
+  .phone .notch{width:74px;height:20px;border-radius:999px;background:#05070f;margin-bottom:22px}
+  .phone .pmark{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;
+    background:linear-gradient(140deg,#2f7bff,#8b3dff);box-shadow:0 12px 28px rgba(90,110,255,.55)}
+  .phone .pmark svg{width:26px;height:26px}
+  .phone h3{margin-top:14px;font-size:19px;font-weight:900;letter-spacing:-.5px;text-align:center;line-height:1.15}
+  .phone .pbar{margin-top:18px;width:100%;height:40px;border-radius:999px;border:1px solid rgba(150,190,255,.5);
+    background:rgba(255,255,255,.07);display:flex;align-items:center;padding:0 6px 0 14px;gap:6px}
+  .phone .pbar i{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.22)}
+  .phone .pbar b{font-size:11px;font-weight:850;color:#fff;padding:8px 12px;border-radius:999px;background:linear-gradient(92deg,#1e8cff,#8b3dff)}
+  .phone .pvid{margin-top:16px;width:100%;aspect-ratio:16/10;border-radius:14px;position:relative;overflow:hidden;
+    background:linear-gradient(150deg,#274b9f,#5b3df0 55%,#9333ea)}
+  .phone .pvid::after{content:"";position:absolute;inset:0;background:radial-gradient(120px 70px at 30% 20%,rgba(255,255,255,.4),transparent 60%)}
+  .phone .pvid span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42px;height:42px;border-radius:50%;
+    display:grid;place-items:center;background:rgba(5,8,20,.55);border:1.5px solid rgba(255,255,255,.75);z-index:1}
+  .phone .pvid svg{width:17px;height:17px;margin-left:2px}
+  .phone .pdl{margin-top:14px;width:100%;text-align:center;font-size:13px;font-weight:850;color:#04140b;padding:12px;border-radius:12px;
+    background:linear-gradient(92deg,#3ee6a8,#12b76a)}
+  .floatcard{position:absolute;display:flex;align-items:center;gap:11px;padding:13px 17px 13px 13px;border-radius:18px;
+    background:rgba(18,24,52,.78);border:1px solid rgba(170,200,255,.32);backdrop-filter:blur(14px);
+    box-shadow:0 24px 54px rgba(0,0,0,.55);font-size:14px;font-weight:800;animation:floaty 5s ease-in-out infinite}
+  .floatcard small{display:block;font-size:12px;font-weight:650;color:#93a5cf;margin-top:1px}
+  .floatcard .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto}
+  .floatcard .ic svg{width:20px;height:20px}
+  .fc1{left:2%;top:56px}.fc1 .ic{background:linear-gradient(145deg,#2b8bff,#1663d9)}
+  .fc2{right:2%;top:96px;animation-delay:-1.6s}.fc2 .ic{background:linear-gradient(45deg,#f9a03f,#ec2e7e 55%,#8b3dff)}
+  .fc3{left:7%;bottom:8px;animation-delay:-3s}.fc3 .ic{background:linear-gradient(145deg,#3ee6a8,#12b76a)}
+  .fc4{right:6%;bottom:44px;animation-delay:-2.2s}.fc4 .ic{background:linear-gradient(145deg,#7c5cff,#c44dff)}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  @media(max-width:640px){
+    .showcase{height:330px;margin-top:50px}
+    .fc1{left:0;top:26px}.fc2{right:0;top:66px}.fc3{left:0;bottom:0}.fc4{display:none}
+    .floatcard{padding:10px 13px 10px 10px;font-size:13px}
+  }
+
+  /* ---------- SECTIONS ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:860px;margin:78px auto 0}
+  .stat{text-align:center;padding:24px 8px;border-radius:20px;background:rgba(255,255,255,.045);
+    border:1px solid rgba(170,200,255,.18);backdrop-filter:blur(10px)}
+  .stat b{display:block;font-size:clamp(24px,4.6vw,34px);font-weight:900;letter-spacing:-.8px;
+    background:linear-gradient(92deg,#7cc4ff,#a259ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat span{font-size:13px;color:#93a5cf;font-weight:700}
+  @media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+  .sec{max-width:960px;margin:76px auto 0}
+  .sec h2{font-size:clamp(28px,5vw,40px);font-weight:900;letter-spacing:-1.2px;text-align:center;line-height:1.12}
+  .sec .lead{text-align:center;color:#93a5cf;margin:14px auto 0;max-width:540px;line-height:1.65;font-size:16px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:36px}
+  .feat{padding:26px 20px;border-radius:22px;background:linear-gradient(165deg,rgba(255,255,255,.075),rgba(255,255,255,.03));
+    border:1px solid rgba(170,200,255,.2);backdrop-filter:blur(12px);transition:transform .25s,border-color .25s}
+  .feat:hover{transform:translateY(-5px);border-color:rgba(140,190,255,.5)}
+  .feat .ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;margin-bottom:16px;
+    background:linear-gradient(145deg,rgba(60,140,255,.3),rgba(139,61,255,.3));border:1px solid rgba(150,190,255,.4)}
+  .feat .ic svg{width:24px;height:24px}
+  .feat h3{font-size:17px;font-weight:850;letter-spacing:-.3px}
+  .feat p{margin-top:8px;color:#93a5cf;font-size:14.5px;line-height:1.6}
+  @media(max-width:820px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:460px){.grid{grid-template-columns:1fr 1fr;gap:10px}.feat{padding:20px 15px}}
+
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:36px}
+  .step{padding:28px 22px;border-radius:22px;text-align:center;background:rgba(255,255,255,.04);
+    border:1px solid rgba(170,200,255,.18)}
+  .step .n{width:46px;height:46px;margin:0 auto 15px;border-radius:50%;display:grid;place-items:center;
+    font-size:19px;font-weight:900;color:#fff;background:linear-gradient(145deg,#1e8cff,#8b3dff);
+    box-shadow:0 12px 28px rgba(80,100,255,.5),inset 0 1px 0 rgba(255,255,255,.45)}
+  .step h3{font-size:16.5px;font-weight:850}
+  .step p{margin-top:7px;color:#93a5cf;font-size:14.5px;line-height:1.6}
+  @media(max-width:640px){.steps{grid-template-columns:1fr}.step{padding:22px}}
+
+  .faq{max-width:760px;margin:36px auto 0;display:grid;gap:11px}
+  .qa{padding:20px 22px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(170,200,255,.18)}
+  .qa h3{font-size:16px;font-weight:850;display:flex;gap:10px;align-items:center}
+  .qa h3::before{content:"?";flex:0 0 auto;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:14px;
+    color:#fff;background:linear-gradient(145deg,#1e8cff,#8b3dff)}
+  .qa p{margin-top:9px;color:#93a5cf;font-size:14.5px;line-height:1.65;padding-left:36px}
+
+
+  .cta{max-width:860px;margin:76px auto 0;text-align:center;padding:44px 26px;border-radius:28px;position:relative;overflow:hidden;
+    background:linear-gradient(150deg,rgba(47,123,255,.22),rgba(109,61,255,.20) 60%,rgba(196,77,255,.16));
+    border:1px solid rgba(150,190,255,.35);box-shadow:0 30px 70px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.22)}
+  .cta h2{font-size:clamp(26px,4.6vw,38px);font-weight:900;letter-spacing:-1px;line-height:1.15}
+  .cta p{margin:12px auto 24px;color:#b9c8ff;max-width:480px;line-height:1.65;font-size:15.5px}
+  .cta a{display:inline-flex;align-items:center;gap:9px;text-decoration:none;color:#fff;font-weight:850;font-size:16px;
+    padding:16px 32px;border-radius:999px;background:linear-gradient(92deg,#1e8cff,#4f5bff 52%,#8b3dff);
+    box-shadow:0 14px 36px rgba(80,100,255,.55),inset 0 1px 0 rgba(255,255,255,.45)}
+  footer{margin-top:84px;padding:34px 0 6px;border-top:1px solid rgba(170,200,255,.16);text-align:center}
+  footer .fbrand{font-weight:900;font-size:19px;letter-spacing:-.4px}
+  footer .fbrand span{background:linear-gradient(92deg,#57b6ff,#a259ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  footer p{margin-top:9px;color:#7283ad;font-size:14px;line-height:1.65}
+  ::selection{background:rgba(109,61,255,.55);color:#fff}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #7cc4ff;outline-offset:3px}
+  @media(prefers-reduced-motion:reduce){.floatcard,.eyebrow .dot,.bar i{animation:none}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-  <h1>Video Downloader</h1>
-  <div class="dev">Developed by Zubair</div>
-  <p class="sub">YouTube, Facebook, Instagram ya TikTok ki public video ka link paste karo, video download karo.</p>
+<div class="wrap">
+  <nav>
+    <div class="brand">
+      <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg></span>
+      <span>Video Downloader<small>Developed by Zubair</small></span>
+    </div>
+    <span class="sp"></span>
+    <a class="navlink" href="#features">Features</a>
+    <a class="navlink" href="#steps">How It Works</a>
+    <a class="navlink" href="#faq">FAQ</a>
+    <span class="freebadge">100% FREE</span>
+  </nav>
 
-  <div class="card">
-    <label>VIDEO KA LINK</label>
-    <textarea id="url" rows="2" placeholder="https://... link yahan paste karo"></textarea>
-    <div class="row">
-      <button class="paste" id="paste">Paste</button>
-      <button class="go" id="go">Video Nikalo</button>
+  <header class="hero">
+    <span class="eyebrow"><span class="dot"></span> Facebook + Instagram · HD Quality · No Login Required</span>
+    <h1>Download videos<br><span class="grad">in seconds.</span></h1>
+    <p class="sub">Paste a link, choose your quality, and save the video straight to your phone. <b>No login. No added watermark. No waiting.</b></p>
+  </header>
+
+  <main class="tool">
+    <div class="pill">
+      <span class="linkic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg></span>
+      <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="Paste your video link here..." aria-label="Video link">
+      <button class="paste" id="paste">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>
+        Paste
+      </button>
+      <button class="go" id="go">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+        Get Video
+      </button>
     </div>
-    <div class="chips" id="chips">
+
+    <div class="segmented" id="chips" role="group" aria-label="Choose download quality">
       <button class="chip on" data-q="best">Best Quality</button>
-      <button class="chip" data-q="720">720p</button>
+      <button class="chip" data-q="720">720p HD</button>
       <button class="chip" data-q="480">480p</button>
-      <button class="chip" data-q="audio">Sirf Awaz</button>
+      <button class="chip" data-q="audio">Audio Only</button>
     </div>
+
+    <div class="badges">
+      <span class="badge fb"><span class="ic"><svg viewBox="0 0 24 24" fill="#fff"><path d="M13.5 21v-7h2.6l.4-3h-3V9.1c0-.9.3-1.5 1.6-1.5h1.5V4.9c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4V11H8v3h2.4v7h3.1Z"/></svg></span>Facebook</span>
+      <span class="badge ig"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.15" fill="#fff" stroke="none"/></svg></span>Instagram</span>
+    </div>
+    <p class="trustline"><b>✓</b> Free forever &nbsp;·&nbsp; <b>✓</b> No login &nbsp;·&nbsp; <b>✓</b> HD quality &nbsp;·&nbsp; <b>✓</b> No added watermark</p>
+
     <div class="bar" id="bar"><i></i></div>
-    <div id="msg"></div>
+    <div id="msg" role="status"></div>
+
     <div id="result">
-      <img id="thumb" alt="">
+      <div class="thumbwrap">
+        <img id="thumb" alt="">
+        <div class="play" aria-hidden="true"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg></span></div>
+      </div>
       <div id="title"></div>
       <div id="meta"></div>
-      <button class="dl" id="dl">Download Karo</button>
+      <button class="dl" id="dl">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>
+        Download Video
+      </button>
     </div>
-  </div>
+  </main>
 
-  <div class="steps" style="width:100%;max-width:560px">
-    <div>1. App se link copy karo</div>
-    <div>2. Yahan paste karo</div>
-    <div>3. Download dabao</div>
-  </div>
+  <section class="showcase" aria-hidden="true">
+    <div class="phone">
+      <div class="screen">
+        <div class="notch"></div>
+        <div class="pmark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg></div>
+        <h3>Video<br>Downloader</h3>
+        <div class="pbar"><i></i><b>Get Video</b></div>
+        <div class="pvid"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg></span></div>
+        <div class="pdl">Download Video</div>
+      </div>
+    </div>
+    <div class="floatcard fc1"><span class="ic"><svg viewBox="0 0 24 24" fill="#fff"><path d="M13.5 21v-7h2.6l.4-3h-3V9.1c0-.9.3-1.5 1.6-1.5h1.5V4.9c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4V11H8v3h2.4v7h3.1Z"/></svg></span><span>Facebook Reel<small>Ready in HD</small></span></div>
+    <div class="floatcard fc2"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.15" fill="#fff" stroke="none"/></svg></span><span>Instagram Reel<small>One-click download</small></span></div>
+    <div class="floatcard fc3"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span><span>Download Complete<small>Saved to your device</small></span></div>
+    <div class="floatcard fc4"><span class="ic"><svg viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></span><span>Lightning Fast<small>Ready in seconds</small></span></div>
+  </section>
 
-  <footer>Developed by <b>Zubair</b> · Sirf public videos download hoti hain</footer>
+  <section class="stats">
+    <div class="stat"><b>2</b><span>Platforms supported</span></div>
+    <div class="stat"><b>HD 720p+</b><span>High-definition quality</span></div>
+    <div class="stat"><b>$0</b><span>Free forever</span></div>
+    <div class="stat"><b>0</b><span>Logins required</span></div>
+  </section>
+
+  <section class="sec" id="features">
+    <h2>Premium features.<br>Zero premium price.</h2>
+    <p class="lead">Everything is designed to get your video fast, clean, and without the usual hassle.</p>
+    <div class="grid">
+      <div class="feat">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="#8fd0ff"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></div>
+        <h3>Lightning Fast</h3><p>Facebook share links resolve in seconds, so you are never left waiting.</p>
+      </div>
+      <div class="feat">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#8fd0ff" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5v-5Z" fill="#8fd0ff" stroke="none"/></svg></div>
+        <h3>HD Quality</h3><p>Best, 720p, or 480p — pick the quality that fits your data and storage.</p>
+      </div>
+      <div class="feat">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#8fd0ff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>No Login</h3><p>No account, no password, no app to install. Paste the link and you are done.</p>
+      </div>
+      <div class="feat">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#8fd0ff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg></div>
+        <h3>Audio Only</h3><p>Just need the sound? Download the audio only and save your data.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="steps">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>Copy the link</h3><p>Copy the video link from the Facebook or Instagram app.</p></div>
+      <div class="step"><div class="n">2</div><h3>Paste it here</h3><p>Paste it into the box above and tap Get Video.</p></div>
+      <div class="step"><div class="n">3</div><h3>Download & save</h3><p>Choose your quality and save the video to your phone.</p></div>
+    </div>
+  </section>
+
+  <section class="sec" id="faq">
+    <h2>Frequently asked questions</h2>
+    <div class="faq">
+      <div class="qa"><h3>Is it really free?</h3><p>Yes — completely free. No payment, no subscription, and no login required.</p></div>
+      <div class="qa"><h3>Which videos can I download?</h3><p>Public Facebook and Instagram videos only. Private or login-only videos cannot be downloaded.</p></div>
+      <div class="qa"><h3>Where will my video be saved?</h3><p>After you tap Download, the video is saved to your phone’s Downloads folder or gallery.</p></div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <h2>Ready to save your first video?</h2>
+    <p>Paste a Facebook or Instagram link above and download it in HD — free, with no login and no added watermark.</p>
+    <a href="#top" onclick="document.getElementById('url').focus();return false;">Paste a Link to Start</a>
+  </section>
+
+  <footer>
+    <div class="fbrand">Video Downloader <span>Pro</span></div>
+    <p>Developed by <b>Zubair</b> · Public videos only<br>Please download only your own videos, or videos you have permission to save.</p>
+  </footer>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -86,33 +369,45 @@ document.querySelectorAll('.chip').forEach(c => c.onclick = () => {
 });
 $('paste').onclick = async () => {
   try { $('url').value = await navigator.clipboard.readText(); }
-  catch { show('Clipboard nahi khula, link khud paste karo.', 'err'); }
+  catch { show('Could not access your clipboard. Please paste the link manually.', 'err'); }
 };
 function show(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind; }
-function busy(on, label) { $('go').disabled = on; $('bar').style.display = on ? 'block' : 'none'; $('go').textContent = on ? label : 'Video Nikalo'; }
+function busy(on, label) {
+  $('go').disabled = on;
+  $('bar').style.display = on ? 'block' : 'none';
+  $('go').innerHTML = on ? label :
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg> Get Video';
+}
 $('go').onclick = async () => {
   const url = $('url').value.trim();
-  if (!url) return show('Pehle video ka link paste karo.', 'err');
-  $('result').style.display = 'none'; $('msg').className = ''; busy(true, 'Video dhoond raha hoon...');
+  if (!url) return show('Please paste a video link first.', 'err');
+  $('result').style.display = 'none'; $('msg').className = ''; busy(true, 'Finding your video...');
   try {
     const r = await fetch('/api/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'Video nahi mili.');
+    if (!r.ok) {
+      const raw = String(j.error || '').toLowerCase();
+      throw new Error(/private|login|public nahi/.test(raw)
+        ? 'This video is not public or requires a login. Please paste a public video link.'
+        : /busy/.test(raw)
+        ? 'The server is busy right now. Please try again in a moment.'
+        : 'We could not find that video. Please check the link and try again.');
+    }
     currentUrl = url;
     $('thumb').src = j.thumbnail || '';
-    $('thumb').style.display = j.thumbnail ? 'block' : 'none';
+    document.querySelector('.thumbwrap').style.display = j.thumbnail ? 'block' : 'none';
     $('title').textContent = j.title;
     const mins = j.duration ? Math.floor(j.duration / 60) + ':' + String(j.duration % 60).padStart(2, '0') : '';
-    $('meta').textContent = [j.uploader, mins].filter(Boolean).join(' · ');
+    $('meta').textContent = [j.platform, j.uploader, mins].filter(Boolean).join(' · ');
     $('result').style.display = 'block';
-    show('Video mil gayi! Ab Download dabao.', 'ok');
+    show('Video found. Choose your quality and tap Download.', 'ok');
     $('result').scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (e) { show(e.message, 'err'); }
   finally { busy(false); }
 };
 $('dl').onclick = () => {
   if (!currentUrl) return;
-  show('Download shuru ho raha hai, page khula rakho...', 'ok');
+  show('Your download is starting. Please keep this page open...', 'ok');
   window.location.href = '/api/download?url=' + encodeURIComponent(currentUrl) + '&q=' + quality;
 };
 </script>
