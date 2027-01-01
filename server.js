@@ -456,19 +456,29 @@ async function handleDownload(req, res, query) {
           const ext = q === 'audio' ? 'mp3' : 'mp4';
           const outFile = path.join(dir, 'rapid.' + ext);
           let size = 0;
+          if (rapid.fileUrl) { // stream straight through: user download starts immediately, no save-then-send wait
+            try {
+              const fr = await fetch(rapid.fileUrl, { signal: AbortSignal.timeout(300000) });
+              if (fr.ok && fr.body) {
+                const len = Number(fr.headers.get('content-length')) || 0;
+                if (!len || len <= MAX_BYTES) {
+                  res.writeHead(200, {
+                    'Content-Type': rapid.contentType || fr.headers.get('content-type') || (q === 'audio' ? 'audio/mpeg' : 'video/mp4'),
+                    ...(len ? { 'Content-Length': len } : {}),
+                    'Content-Disposition': `attachment; filename="${safeName}.${ext}"`,
+                  });
+                  const { Readable } = require('stream');
+                  const src = Readable.fromWeb(fr.body);
+                  src.pipe(res);
+                  src.on('error', () => res.destroy());
+                  res.on('close', cleanup);
+                  return;
+                }
+              } else ytLog('rapidapi file HTTP', fr.status, '— falling back to free chain');
+            } catch (e) { ytLog('rapidapi stream failed', e.name || e.message, '— falling back to free chain'); }
+          }
           try {
             if (rapid.buffer) { fs.writeFileSync(outFile, rapid.buffer); size = rapid.buffer.length; }
-            else {
-              try { size = await downloadChunked(rapid.fileUrl, outFile, 0); }
-              catch { // file host may not support HEAD/range; plain stream (credits already spent)
-                const fr = await fetch(rapid.fileUrl, { signal: AbortSignal.timeout(300000) });
-                if (!fr.ok || !fr.body) throw new Error('rapidapi file HTTP ' + fr.status);
-                const { Readable } = require('stream');
-                const { pipeline } = require('stream/promises');
-                await pipeline(Readable.fromWeb(fr.body), fs.createWriteStream(outFile));
-                size = fs.statSync(outFile).size;
-              }
-            }
           } catch (e) { ytLog('rapidapi file fetch failed', e.name || e.message, '— falling back to free chain'); }
           if (size && size <= MAX_BYTES && fs.existsSync(outFile)) {
             res.writeHead(200, {
