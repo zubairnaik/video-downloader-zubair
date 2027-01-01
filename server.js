@@ -140,11 +140,22 @@ async function invidiousInstances() {
   } catch {}
   return invidiousList;
 }
+function ytLog(...a) { console.log('[yt]', ...a); }
+// Race instance fetches in parallel; first non-null wins, failures are logged
+async function raceFirst(label, bases, fn) {
+  const attempts = bases.map(async (base) => {
+    const got = await fn(base);
+    if (!got) throw new Error('empty');
+    ytLog(label, 'OK via', base);
+    return got;
+  });
+  try { return await Promise.any(attempts); } catch { ytLog(label, 'all instances failed'); return null; }
+}
 async function youtubeViaInvidious(id) {
-  for (const base of await invidiousInstances()) {
+  return raceFirst('invidious', await invidiousInstances(), async (base) => {
     try {
-      const r = await fetch(`${base}/api/v1/videos/${id}`, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
-      if (!r.ok) continue;
+      const r = await fetch(`${base}/api/v1/videos/${id}`, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) { ytLog('invidious', base, 'HTTP', r.status); return null; }
       const j = await r.json();
       const adapt = j.adaptiveFormats || [];
       const videos = adapt.filter(a => /^video\/mp4/.test(a.type || '') && /avc1/.test(a.type || ''))
@@ -155,45 +166,79 @@ async function youtubeViaInvidious(id) {
         .filter(a => a.url).sort((x, y) => y.bitrate - x.bitrate);
       const muxed = (j.formatStreams || []).filter(f => f.url)
         .map(f => ({ height: parseInt(f.qualityLabel) || 360, url: f.url, size: 0, muxed: true }));
-      if (!videos.length && !muxed.length) continue;
+      if (!videos.length && !muxed.length) { ytLog('invidious', base, 'no streams'); return null; }
       const thumb = (j.videoThumbnails || []).find(t => t.quality === 'maxres') || (j.videoThumbnails || [])[0];
       return {
         info: { title: j.title || 'YouTube Video', thumbnail: thumb ? thumb.url : '', duration: j.lengthSeconds || 0, uploader: j.author || '', platform: 'youtube' },
         videos: [...videos, ...muxed], audios, at: Date.now(),
       };
-    } catch {}
-  }
-  return null;
+    } catch (e) { ytLog('invidious', base, 'error', e.name || e.message); return null; }
+  });
 }
-const PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.yt'];
+const PIPED = ['https://api.piped.private.coffee', 'https://pipedapi.ducks.party', 'https://pipedapi.kavin.rocks', 'https://pipedapi.leptons.xyz', 'https://pipedapi-libre.kavin.rocks', 'https://piped-api.privacy.com.de', 'https://api.piped.yt', 'https://pipedapi.adminforge.de', 'https://pipedapi.drgns.space', 'https://pipedapi.owo.si'];
 async function youtubeViaPiped(id) {
-  for (const base of PIPED) {
+  return raceFirst('piped', PIPED, async (base) => {
     try {
-      const r = await fetch(`${base}/streams/${id}`, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
-      if (!r.ok) continue;
+      const r = await fetch(`${base}/streams/${id}`, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) { ytLog('piped', base, 'HTTP', r.status, (await r.text().catch(() => '')).slice(0, 120)); return null; }
       const j = await r.json();
-      const videos = (j.videoStreams || []).filter(v => v.url && /mp4/i.test(v.format || ''))
+      const videos = (j.videoStreams || []).filter(v => v.url && /mp4/i.test(v.format || '') && !/av01/i.test(v.codec || ''))
         .map(v => ({ height: parseInt(v.quality) || 0, url: v.url, size: 0, muxed: !v.videoOnly }))
         .filter(v => v.height).sort((x, y) => y.height - x.height);
       const audios = (j.audioStreams || []).filter(a => a.url && /m4a|mp4/i.test(a.format || a.mimeType || ''))
         .map(a => ({ bitrate: a.bitrate || 0, url: a.url, size: 0 })).sort((x, y) => y.bitrate - x.bitrate);
-      if (!videos.length) continue;
+      if (!videos.length) { ytLog('piped', base, 'no streams'); return null; }
       return {
         info: { title: j.title || 'YouTube Video', thumbnail: j.thumbnailUrl || '', duration: j.duration || 0, uploader: j.uploader || '', platform: 'youtube' },
         videos, audios, at: Date.now(),
       };
-    } catch {}
-  }
-  return null;
+    } catch (e) { ytLog('piped', base, 'error', e.name || e.message); return null; }
+  });
+}
+// Zubair's own Vercel app (different IP pool than Render); extract.py runs yt-dlp there
+async function youtubeViaVercel(url) {
+  try {
+    const r = await fetch('https://fb-resolver-zubair.vercel.app/api/extract?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(45000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.directUrl) { ytLog('vercel-extract HTTP', r.status, String(j.error || '').slice(0, 160)); return null; }
+    ytLog('vercel-extract OK');
+    return {
+      info: { title: j.title || 'YouTube Video', thumbnail: j.thumbnail || '', duration: j.duration || 0, uploader: '', platform: 'youtube' },
+      videos: [{ height: 720, url: j.directUrl, size: 0, muxed: !j.audioUrl }],
+      audios: j.audioUrl ? [{ bitrate: 0, url: j.audioUrl, size: 0 }] : [],
+      at: Date.now(),
+    };
+  } catch (e) { ytLog('vercel-extract error', e.name || e.message); return null; }
 }
 async function youtubeResolve(url) {
   const id = youtubeId(url);
   if (!id) return null;
   const hit = ytCache.get(id);
   if (hit && Date.now() - hit.at < 1800e3) return hit;
-  const got = (await youtubeViaInvidious(id)) || (await youtubeViaPiped(id));
+  const got = (await youtubeViaInvidious(id)) || (await youtubeViaPiped(id)) || (await youtubeViaVercel(url));
   if (got) { ytCache.set(id, got); if (ytCache.size > 50) ytCache.delete(ytCache.keys().next().value); }
+  else ytLog('youtubeResolve: all free routes failed for', id, '(yt-dlp fallback next)');
   return got;
+}
+// PO token from Zubair's own bgutil server (pot-zubair), fetched by Node and passed to yt-dlp manually
+let potCache = null;
+async function youtubeYtdlpArgs() {
+  const base = 'youtube:player_client=visionos,web_safari,android_vr';
+  try {
+    if (!potCache || Date.now() > potCache.expiresAt - 300e3) {
+      const r = await fetch('https://pot-zubair.onrender.com/get_pot', {
+        method: 'POST', signal: AbortSignal.timeout(60000),
+        headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      const j = await r.json();
+      if (j.poToken && j.contentBinding) {
+        potCache = { token: j.poToken, binding: j.contentBinding, expiresAt: Date.parse(j.expiresAt) || (Date.now() + 3600e3) };
+        ytLog('PO token fetched, expires', j.expiresAt);
+      } else ytLog('PO token response missing fields');
+    }
+    if (potCache) return ['--extractor-args', `${base};po_token=web_safari.gvs+${potCache.token};visitor_data=${potCache.binding}`];
+  } catch (e) { ytLog('PO token fetch failed', e.name || e.message); }
+  return ['--extractor-args', base];
 }
 // googlevideo throttles single connections; parallel range chunks are far faster
 async function downloadChunked(url, outFile, knownSize) {
@@ -273,8 +318,9 @@ async function handleInfo(req, res) {
         if (yt) { const pub = { ...yt.info, resolvedUrl: url }; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
       url = await resolveUrl(url);
-      const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '10', url], 45000);
-      if (r.code !== 0) return sendJson(res, 422, { error: friendlyError(r.err) });
+      const ytArgs = /youtube\.com|youtu\.be/.test(url) ? await youtubeYtdlpArgs() : [];
+      const r = await runYtdlp(['-J', '--no-playlist', '--no-warnings', '--socket-timeout', '10', ...ytArgs, url], 90000);
+      if (r.code !== 0) { ytLog('yt-dlp info failed:', String(r.err).slice(-300)); return sendJson(res, 422, { error: friendlyError(r.err) }); }
       const j = JSON.parse(r.out);
       const info = {
         title: j.title || 'Video',
@@ -292,10 +338,10 @@ async function handleInfo(req, res) {
 }
 
 const FORMATS = {
-  best: 'bv*[height<=1080]+ba/b[height<=1080]/b',
-  '720': 'bv*[height<=720]+ba/b[height<=720]/b',
-  '480': 'bv*[height<=480]+ba/b[height<=480]/b',
-  audio: 'ba/b',
+  best: 'bv*[vcodec^=avc1][height<=1080]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b',
+  '720': 'bv*[vcodec^=avc1][height<=720]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=720]/b',
+  '480': 'bv*[vcodec^=avc1][height<=480]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]/b',
+  audio: 'ba[ext=m4a]/ba/b',
 };
 
 async function handleDownload(req, res, query) {
@@ -368,13 +414,14 @@ async function handleDownload(req, res, query) {
       }
     }
     url = await resolveUrl(url);
+    const ytArgs = /youtube\.com|youtu\.be/.test(url) ? await youtubeYtdlpArgs() : [];
     const args = ['-f', FORMATS[q], '--no-playlist', '--no-warnings', '--socket-timeout', '15', '-N', '8', '--retries', '3',
-      '--max-filesize', '300M', '-o', path.join(dir, '%(title).60s.%(ext)s')];
+      '--max-filesize', '300M', '-o', path.join(dir, '%(title).60s.%(ext)s'), ...ytArgs];
     if (q !== 'audio') args.push('--merge-output-format', 'mp4');
     args.push(url);
     const r = await runYtdlp(args, 10 * 60 * 1000);
     const files = fs.readdirSync(dir).filter(f => !f.endsWith('.part'));
-    if (r.code !== 0 || !files.length) { cleanup(); return sendJson(res, 422, { error: friendlyError(r.err) }); }
+    if (r.code !== 0 || !files.length) { ytLog('yt-dlp download failed:', String(r.err).slice(-300)); cleanup(); return sendJson(res, 422, { error: friendlyError(r.err) }); }
     const file = path.join(dir, files[0]);
     const size = fs.statSync(file).size;
     if (size > MAX_BYTES) { cleanup(); return sendJson(res, 413, { error: 'Video bohat bari hai (300 MB se zyada). Choti quality choose karo.' }); }
