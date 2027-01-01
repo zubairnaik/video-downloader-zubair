@@ -295,6 +295,33 @@ async function rapidApiDownload(url, q) {
   return null;
 }
 
+// Second free API (same RapidAPI key): YouTube Info & Download, 500 units/day, MP4 = 4 units (~125/day)
+const RAPID2_HOST = 'youtube-info-download-api.p.rapidapi.com';
+const RAPID2_FORMAT = { best: '1080', '720': '720', '480': '480', audio: 'mp3' };
+async function rapid2Download(url, q) {
+  const format = RAPID2_FORMAT[q] || '720';
+  const headers = { 'x-rapidapi-key': RAPIDAPI_KEY, 'x-rapidapi-host': RAPID2_HOST };
+  try {
+    const start = await fetch(`https://${RAPID2_HOST}/ajax/download.php?url=${encodeURIComponent(url)}&format=${format}`,
+      { headers, signal: AbortSignal.timeout(60000) });
+    if (!start.ok) { ytLog('rapid2 HTTP', start.status, (await start.text().catch(() => '')).slice(0, 160)); return null; }
+    const j = await start.json().catch(() => null);
+    if (!j || !j.success || !j.id) { ytLog('rapid2 start failed; keys:', j ? Object.keys(j).join(',') : 'unparseable'); return null; }
+    const progressUrl = j.progress_url || `https://${RAPID2_HOST}/api/progress?id=${encodeURIComponent(j.id)}`;
+    for (let i = 0; i < 90; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      const pr = await fetch(progressUrl, { headers, signal: AbortSignal.timeout(30000) }).catch(() => null);
+      if (!pr || !pr.ok) continue;
+      const pj = await pr.json().catch(() => null);
+      if (!pj) continue;
+      if (pj.success === 1 && pj.download_url) { ytLog('rapid2 OK file url for format', format); return { fileUrl: pj.download_url }; }
+      if (pj.success === 0 && pj.progress >= 1000) { ytLog('rapid2 job failed'); return null; }
+    }
+    ytLog('rapid2 progress timeout');
+    return null;
+  } catch (e) { ytLog('rapid2 error', e.name || e.message); return null; }
+}
+
 // PO token from Zubair's own bgutil server (pot-zubair), fetched by Node and passed to yt-dlp manually
 let potCache = null;
 async function youtubeYtdlpArgs() {
@@ -449,7 +476,7 @@ async function handleDownload(req, res, query) {
     }
     if (/youtube\.com|youtu\.be/.test(url)) {
       if (RAPIDAPI_KEY) {
-        const rapid = await rapidApiDownload(url, q);
+        const rapid = (await rapid2Download(url, q)) || (await rapidApiDownload(url, q)); // daily-units API first, monthly-credits API as backup
         if (rapid) {
           const title = (infoCache.get(url) || {}).title || ((await youtubeOEmbed(url)) || {}).title || 'youtube-video';
           const safeName = title.replace(/[^\w.\- ]+/g, '').trim().slice(0, 60) || 'youtube-video';
