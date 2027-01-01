@@ -370,9 +370,17 @@ document.querySelectorAll('.chip').forEach(c => c.onclick = () => {
   c.classList.add('on'); quality = c.dataset.q;
 });
 $('paste').onclick = async () => {
-  try { $('url').value = await navigator.clipboard.readText(); }
-  catch { show('Could not access your clipboard. Please paste the link manually.', 'err'); }
+  try {
+    const t = await navigator.clipboard.readText();
+    if (t && t.trim()) { $('url').value = t.trim(); $('go').click(); return; }
+    throw new Error('empty');
+  } catch {
+    // clipboard permission blocked: focus the box so long-press Paste works, no scary error
+    $('url').focus(); $('url').select();
+    show('Tap and hold the box, then tap Paste. The video will load automatically.', 'ok');
+  }
 };
+$('url').addEventListener('paste', () => setTimeout(() => { if ($('url').value.trim()) $('go').click(); }, 350));
 function show(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind; }
 let timerInt = null;
 function startTimer(label, target) {
