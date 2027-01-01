@@ -10,7 +10,8 @@ const PORT = process.env.PORT || 3000;
 const YTDLP = process.env.YTDLP_BIN || 'yt-dlp';
 const MAX_BYTES = 300 * 1024 * 1024; // 300 MB cap
 const ALLOWED = /(^|\.)(youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com|tiktok\.com)$/i;
-let active = 0;
+let infoActive = 0;
+let downloadActive = 0;
 
 function sendJson(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -376,8 +377,8 @@ async function handleInfo(req, res) {
     try { url = JSON.parse(body).url; } catch { return sendJson(res, 400, { error: 'Link sahi nahi hai.' }); }
     if (!validUrl(url)) return sendJson(res, 400, { error: 'Sirf YouTube, Facebook, Instagram ya TikTok ka public link paste karo.' });
     if (infoCache.has(url)) return sendJson(res, 200, infoCache.get(url));
-    if (active >= 3) return sendJson(res, 429, { error: 'Server busy hai, thodi der baad try karo.' });
-    active++;
+    if (infoActive >= 10) return sendJson(res, 429, { error: 'Server is busy. Please try again in a moment.' });
+    infoActive++;
     try {
       if (/facebook\.com|fb\.watch/.test(url)) {
         const fb = await facebookDirect(url);
@@ -411,7 +412,7 @@ async function handleInfo(req, res) {
       infoCache.set(url, info); if (infoCache.size > 100) infoCache.delete(infoCache.keys().next().value);
       sendJson(res, 200, info);
     } catch { sendJson(res, 500, { error: 'Video nahi mil saki. Dobara try karo.' }); }
-    finally { active--; }
+    finally { infoActive--; }
   });
 }
 
@@ -426,10 +427,11 @@ async function handleDownload(req, res, query) {
   let url = query.get('url') || '';
   const q = FORMATS[query.get('q')] ? query.get('q') : 'best';
   if (!validUrl(url)) return sendJson(res, 400, { error: 'Sirf YouTube, Facebook, Instagram ya TikTok ka public link paste karo.' });
-  if (active >= 2) return sendJson(res, 429, { error: 'Server busy hai, thodi der baad try karo.' });
-  active++;
+  if (downloadActive >= 6) return sendJson(res, 429, { error: 'Server is busy. Please try again in a moment.' });
+  downloadActive++;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-'));
-  const cleanup = () => { active--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
+  let cleaned = false;
+  const cleanup = () => { if (cleaned) return; cleaned = true; downloadActive--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
   try {
     if (/(facebook\.com|fb\.watch|instagram\.com|tiktok\.com)/.test(url) && q !== 'audio') {
       const fb = /facebook\.com|fb\.watch/.test(url) ? await facebookDirect(url) : await genericDirect(url);
@@ -439,7 +441,7 @@ async function handleDownload(req, res, query) {
           res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="facebook-video.mp4"', ...(vr.headers.get('content-length') ? { 'Content-Length': vr.headers.get('content-length') } : {}) });
           const { Readable } = require('stream');
           Readable.fromWeb(vr.body).pipe(res);
-          res.on('close', () => { active--; });
+          res.on('close', cleanup);
           return;
         }
       }
