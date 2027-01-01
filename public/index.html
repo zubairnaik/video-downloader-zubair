@@ -380,9 +380,9 @@ $('paste').onclick = async () => {
     if (t && t.trim()) { $('url').value = t.trim(); $('go').click(); return; }
     throw new Error('empty');
   } catch {
-    // clipboard permission blocked: focus the box so long-press Paste works, no scary error
+    // clipboard permission blocked/denied earlier: Chrome will not show the popup again until reset
     $('url').focus(); $('url').select();
-    show('Tap and hold the box, then tap Paste. The video will load automatically.', 'ok');
+    show('Clipboard permission is blocked in Chrome, so no popup can appear. Tap the lock icon in the address bar → Permissions → Clipboard → Allow. Or tap and hold the box and tap Paste.', 'err');
   }
 };
 $('url').addEventListener('paste', () => setTimeout(() => { if ($('url').value.trim()) $('go').click(); }, 350));
