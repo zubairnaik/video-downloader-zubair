@@ -371,7 +371,12 @@ document.querySelectorAll('.chip').forEach(c => c.onclick = () => {
 });
 $('paste').onclick = async () => {
   try {
-    const t = await navigator.clipboard.readText();
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch {}
+    if (!t && navigator.clipboard.read) {
+      const items = await navigator.clipboard.read();
+      for (const it of items) for (const ty of it.types) if (ty.startsWith('text/')) t = await (await it.getType(ty)).text();
+    }
     if (t && t.trim()) { $('url').value = t.trim(); $('go').click(); return; }
     throw new Error('empty');
   } catch {
