@@ -220,6 +220,80 @@ async function youtubeResolve(url) {
   else ytLog('youtubeResolve: all free routes failed for', id, '(yt-dlp fallback next)');
   return got;
 }
+// ---- RapidAPI route (key in Render env RAPIDAPI_KEY; free plan credits are precious) ----
+// "Auto download all in one" by coder2077: POST /youtube/download = 15 credits, merged file.
+// Info uses free oEmbed (0 credits); RapidAPI is only spent on the actual download.
+const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY || '';
+const RAPIDAPI_HOST = 'instagram-tiktok-youtube-downloader.p.rapidapi.com';
+async function youtubeOEmbed(url) {
+  const id = youtubeId(url);
+  try {
+    const r = await fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent(url) + '&format=json',
+      { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!r.ok) { ytLog('oembed HTTP', r.status); return null; }
+    const j = await r.json();
+    if (!j.title) return null;
+    return {
+      title: j.title,
+      thumbnail: id ? `https://i.ytimg.com/vi/${id}/hq720.jpg` : (j.thumbnail_url || ''),
+      duration: 0, // oEmbed has no duration; frontend hides it when 0
+      uploader: j.author_name || '',
+      platform: 'youtube',
+    };
+  } catch (e) { ytLog('oembed error', e.name || e.message); return null; }
+}
+// [rapidapi-parse-start] find a file URL in an unknown JSON shape
+function rapidApiFindUrl(j, depth) {
+  if (!j || typeof j !== 'object' || depth > 4) return null;
+  const strong = ['download_url', 'downloadUrl', 'file_url', 'fileUrl', 'direct_url', 'directUrl'];
+  for (const k of strong) if (typeof j[k] === 'string' && /^https?:\/\//.test(j[k])) return j[k];
+  for (const v of Object.values(j)) {
+    const got = rapidApiFindUrl(v, depth + 1);
+    if (got) return got;
+  }
+  for (const k of ['url', 'link']) {
+    const v = j[k];
+    if (typeof v === 'string' && /^https?:\/\//.test(v) && !/youtube\.com\/(watch|shorts)|youtu\.be\//.test(v)) return v;
+  }
+  return null;
+}
+// [rapidapi-parse-end]
+const RAPIDAPI_QUALITY = { best: '1080p', '720': '720p', '480': '480p', audio: 'mp3' };
+async function rapidApiDownload(url, q) {
+  const quality = RAPIDAPI_QUALITY[q] || '720p';
+  const bodies = [{ url, quality }, { url, format: quality }]; // 2nd only on 422 (not billed)
+  for (let i = 0; i < bodies.length; i++) {
+    let r;
+    try {
+      r = await fetch(`https://${RAPIDAPI_HOST}/youtube/download`, {
+        method: 'POST', signal: AbortSignal.timeout(240000),
+        headers: { 'Content-Type': 'application/json', 'x-rapidapi-key': RAPIDAPI_KEY, 'x-rapidapi-host': RAPIDAPI_HOST },
+        body: JSON.stringify(bodies[i]),
+      });
+    } catch (e) { ytLog('rapidapi download error', e.name || e.message); return null; }
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    if (r.status === 429) { ytLog('rapidapi HTTP 429 (quota/rate limit) — falling back to free chain'); return null; }
+    if (r.status === 422 && i === 0) { ytLog('rapidapi HTTP 422 param error, retrying with format field'); continue; }
+    if (!r.ok) { ytLog('rapidapi HTTP', r.status, (await r.text().catch(() => '')).slice(0, 160)); return null; }
+    if (/video\/|audio\/|application\/octet-stream/.test(ct)) {
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length || buf.length > MAX_BYTES) { ytLog('rapidapi binary size bad', buf.length); return null; }
+      ytLog('rapidapi OK binary', buf.length, 'bytes', ct);
+      return { buffer: buf, contentType: ct.split(';')[0] };
+    }
+    const j = await r.json().catch(() => null);
+    const fileUrl = rapidApiFindUrl(j, 0);
+    if (!fileUrl) {
+      ytLog('rapidapi JSON without file url; keys:', j ? Object.keys(j).join(',') : 'unparseable',
+        j && j.data && typeof j.data === 'object' ? '| data keys: ' + Object.keys(j.data).join(',') : '');
+      return null;
+    }
+    ytLog('rapidapi OK file url for quality', quality);
+    return { fileUrl };
+  }
+  return null;
+}
+
 // PO token from Zubair's own bgutil server (pot-zubair), fetched by Node and passed to yt-dlp manually
 let potCache = null;
 async function youtubeYtdlpArgs() {
@@ -314,6 +388,10 @@ async function handleInfo(req, res) {
         if (gd) { const { directUrl, ...pub } = gd; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
       if (/youtube\.com|youtu\.be/.test(url)) {
+        if (RAPIDAPI_KEY) { // info via free oEmbed, save RapidAPI credits for download
+          const oe = await youtubeOEmbed(url);
+          if (oe) { const pub = { ...oe, resolvedUrl: url }; infoCache.set(url, pub); return sendJson(res, 200, pub); }
+        }
         const yt = await youtubeResolve(url);
         if (yt) { const pub = { ...yt.info, resolvedUrl: url }; infoCache.set(url, pub); return sendJson(res, 200, pub); }
       }
@@ -367,6 +445,42 @@ async function handleDownload(req, res, query) {
       }
     }
     if (/youtube\.com|youtu\.be/.test(url)) {
+      if (RAPIDAPI_KEY) {
+        const rapid = await rapidApiDownload(url, q);
+        if (rapid) {
+          const title = (infoCache.get(url) || {}).title || ((await youtubeOEmbed(url)) || {}).title || 'youtube-video';
+          const safeName = title.replace(/[^\w.\- ]+/g, '').trim().slice(0, 60) || 'youtube-video';
+          const ext = q === 'audio' ? 'mp3' : 'mp4';
+          const outFile = path.join(dir, 'rapid.' + ext);
+          let size = 0;
+          try {
+            if (rapid.buffer) { fs.writeFileSync(outFile, rapid.buffer); size = rapid.buffer.length; }
+            else {
+              try { size = await downloadChunked(rapid.fileUrl, outFile, 0); }
+              catch { // file host may not support HEAD/range; plain stream (credits already spent)
+                const fr = await fetch(rapid.fileUrl, { signal: AbortSignal.timeout(300000) });
+                if (!fr.ok || !fr.body) throw new Error('rapidapi file HTTP ' + fr.status);
+                const { Readable } = require('stream');
+                const { pipeline } = require('stream/promises');
+                await pipeline(Readable.fromWeb(fr.body), fs.createWriteStream(outFile));
+                size = fs.statSync(outFile).size;
+              }
+            }
+          } catch (e) { ytLog('rapidapi file fetch failed', e.name || e.message, '— falling back to free chain'); }
+          if (size && size <= MAX_BYTES && fs.existsSync(outFile)) {
+            res.writeHead(200, {
+              'Content-Type': rapid.contentType || (q === 'audio' ? 'audio/mpeg' : 'video/mp4'),
+              'Content-Length': size,
+              'Content-Disposition': `attachment; filename="${safeName}.${ext}"`,
+            });
+            const stream = fs.createReadStream(outFile);
+            stream.pipe(res);
+            stream.on('close', cleanup);
+            res.on('close', () => stream.destroy());
+            return;
+          }
+        }
+      }
       const yt = await youtubeResolve(url);
       if (yt) {
         const safeName = (yt.info.title || 'youtube-video').replace(/[^\w.\- ]+/g, '').trim().slice(0, 60) || 'youtube-video';
