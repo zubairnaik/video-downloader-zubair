@@ -11,7 +11,7 @@ const YTDLP = process.env.YTDLP_BIN || 'yt-dlp';
 const MAX_BYTES = 300 * 1024 * 1024; // 300 MB cap
 const ALLOWED = /(^|\.)(youtube\.com|youtu\.be|facebook\.com|fb\.watch|instagram\.com|tiktok\.com)$/i;
 let infoActive = 0;
-let downloadActive = 0;
+let downloadSlots = []; // timestamps; slots auto-expire so abandoned jobs never lock the server
 
 function sendJson(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -427,11 +427,12 @@ async function handleDownload(req, res, query) {
   let url = query.get('url') || '';
   const q = FORMATS[query.get('q')] ? query.get('q') : 'best';
   if (!validUrl(url)) return sendJson(res, 400, { error: 'Sirf YouTube, Facebook, Instagram ya TikTok ka public link paste karo.' });
-  if (downloadActive >= 6) return sendJson(res, 429, { error: 'Server is busy. Please try again in a moment.' });
-  downloadActive++;
+  downloadSlots = downloadSlots.filter(t => Date.now() - t < 3 * 60 * 1000);
+  if (downloadSlots.length >= 6) return sendJson(res, 429, { error: 'Server is busy. Please try again in a moment.' });
+  const slot = Date.now(); downloadSlots.push(slot);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vd-'));
   let cleaned = false;
-  const cleanup = () => { if (cleaned) return; cleaned = true; downloadActive--; fs.rm(dir, { recursive: true, force: true }, () => {}); };
+  const cleanup = () => { if (cleaned) return; cleaned = true; downloadSlots = downloadSlots.filter(t => t !== slot); fs.rm(dir, { recursive: true, force: true }, () => {}); };
   try {
     if (/(facebook\.com|fb\.watch|instagram\.com|tiktok\.com)/.test(url) && q !== 'audio') {
       const fb = /facebook\.com|fb\.watch/.test(url) ? await facebookDirect(url) : await genericDirect(url);
