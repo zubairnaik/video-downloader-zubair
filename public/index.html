@@ -374,11 +374,21 @@ $('paste').onclick = async () => {
   catch { show('Could not access your clipboard. Please paste the link manually.', 'err'); }
 };
 function show(text, kind) { const m = $('msg'); m.textContent = text; m.className = kind; }
+let timerInt = null;
+function startTimer(label, target) {
+  const t0 = Date.now();
+  const tick = () => { target.textContent = label + ' ' + Math.floor((Date.now() - t0) / 1000) + 's'; };
+  tick(); timerInt = setInterval(tick, 250);
+  return () => { clearInterval(timerInt); return Math.floor((Date.now() - t0) / 1000); };
+}
 function busy(on, label) {
   $('go').disabled = on;
   $('bar').style.display = on ? 'block' : 'none';
-  $('go').innerHTML = on ? label :
-    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg> Get Video';
+  if (on) { window._stopTimer = startTimer(label, $('go')); }
+  else {
+    if (window._stopTimer) window._stopTimer();
+    $('go').innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg> Get Video';
+  }
 }
 $('go').onclick = async () => {
   const url = $('url').value.trim();
@@ -407,10 +417,33 @@ $('go').onclick = async () => {
   } catch (e) { show(e.message, 'err'); }
   finally { busy(false); }
 };
-$('dl').onclick = () => {
+$('dl').onclick = async () => {
   if (!currentUrl) return;
-  show('Your download is starting. Please keep this page open...', 'ok');
-  window.location.href = '/api/download?url=' + encodeURIComponent(currentUrl) + '&q=' + quality;
+  const btn = $('dl'); btn.disabled = true;
+  const t0 = Date.now(); let received = 0, total = 0, phase = 'Preparing your video...';
+  const tick = () => {
+    const secs = Math.floor((Date.now() - t0) / 1000);
+    const mb = (received / 1048576).toFixed(1);
+    const pct = total ? ' · ' + Math.min(100, Math.round(received / total * 100)) + '%' : '';
+    show(phase + ' ' + secs + 's' + (received ? ' · ' + mb + ' MB' + pct : ''), 'ok');
+    btn.textContent = 'Downloading... ' + secs + 's';
+  };
+  tick(); const int = setInterval(tick, 250);
+  try {
+    const r = await fetch('/api/download?url=' + encodeURIComponent(currentUrl) + '&q=' + quality);
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Download failed. Please try again.'); }
+    total = Number(r.headers.get('content-length')) || 0;
+    phase = 'Downloading...';
+    const reader = r.body.getReader(); const chunks = [];
+    while (true) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); received += value.length; }
+    const blob = new Blob(chunks, { type: r.headers.get('content-type') || 'video/mp4' });
+    const cd = r.headers.get('content-disposition') || '';
+    const name = (cd.match(/filename="?([^"]+)"?/) || [])[1] || 'video.mp4';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    show('Done in ' + Math.floor((Date.now() - t0) / 1000) + 's. Check your downloads.', 'ok');
+  } catch (e) { show(e.message, 'err'); }
+  finally { clearInterval(int); btn.disabled = false; btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg> Download Video'; }
 };
 </script>
 </body>
