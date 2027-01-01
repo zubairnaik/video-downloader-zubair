@@ -102,18 +102,57 @@ async function facebookDirect(url) {
   return null;
 }
 
-async function genericDirect(url) {
-  if (directCache.has(url)) return directCache.get(url);
-  const cb = await cobaltDirect(url);
-  if (cb) { cb.platform = /instagram/.test(url) ? 'instagram' : /tiktok/.test(url) ? 'tiktok' : 'youtube'; directCache.set(url, cb); return cb; }
+async function normalizeIg(url) {
+  if (!/instagram\.com/i.test(url)) return url;
+  try {
+    const u = new URL(url);
+    const m = u.pathname.match(/\/(reel|reels|p|tv)\/([\w-]+)/);
+    if (m) return `https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/`;
+    // share/short links: follow redirect to the real reel/post link
+    const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10000),
+      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' } });
+    const m2 = (r.url || '').match(/instagram\.com\/(reel|reels|p|tv)\/([\w-]+)/);
+    if (m2) return `https://www.instagram.com/${m2[1] === 'reels' ? 'reel' : m2[1]}/${m2[2]}/`;
+  } catch {}
+  return url.split('?')[0];
+}
+async function vercelExtract(url) {
   try {
     const r = await fetch('https://fb-resolver-zubair.vercel.app/api/extract?url=' + encodeURIComponent(url), { signal: AbortSignal.timeout(30000) });
     const j = await r.json();
-    if (j.directUrl) {
-      const info = { title: j.title || 'Video', thumbnail: j.thumbnail || '', duration: j.duration || 0, uploader: '', platform: /instagram/.test(url) ? 'instagram' : 'youtube', resolvedUrl: url, directUrl: j.directUrl };
-      directCache.set(url, info); return info;
-    }
+    if (j.directUrl) return { title: j.title || 'Video', thumbnail: j.thumbnail || '', duration: j.duration || 0, uploader: '', platform: /instagram/.test(url) ? 'instagram' : 'youtube', resolvedUrl: url, directUrl: j.directUrl };
   } catch {}
+  return null;
+}
+async function genericDirect(rawUrl) {
+  const url = await normalizeIg(rawUrl);
+  if (directCache.has(url)) return directCache.get(url);
+  // race both free routes, first success wins (fast)
+  const winner = await Promise.race([
+    cobaltDirect(url).then(cb => cb ? { ...cb, platform: /instagram/.test(url) ? 'instagram' : /tiktok/.test(url) ? 'tiktok' : 'youtube' } : new Promise(() => {})),
+    vercelExtract(url).then(v => v || new Promise(() => {})),
+    new Promise(r => setTimeout(() => r(null), 30000)),
+  ]);
+  if (winner) { directCache.set(url, winner); return winner; }
+  // RapidAPI backup (2 credits, only when free routes fail)
+  if (process.env.RAPIDAPI_KEY && /instagram\.com|tiktok\.com|facebook\.com/.test(url)) {
+    try {
+      const host = 'instagram-tiktok-youtube-downloader.p.rapidapi.com';
+      const r = await fetch(`https://${host}/fetch?url=${encodeURIComponent(url)}`,
+        { headers: { 'x-rapidapi-key': process.env.RAPIDAPI_KEY, 'x-rapidapi-host': host }, signal: AbortSignal.timeout(60000) });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const urls = [];
+        (function walk(v, d) { if (!v || d > 5) return; if (typeof v === 'string') { if (/^https?:\/\//.test(v)) urls.push(v); return; } if (typeof v === 'object') Object.values(v).forEach(x => walk(x, d + 1)); })(j, 0);
+        const fileUrl = urls.find(u => /\.mp4|video/.test(u)) || urls[0];
+        console.log('[ig] rapidapi fetch urls:', urls.length);
+        if (fileUrl) {
+          const info = { title: (j && (j.title || j.caption)) || 'Video', thumbnail: urls.find(u => /\.jpg|\.jpeg|\.png|\.webp/.test(u)) || '', duration: 0, uploader: '', platform: /instagram/.test(url) ? 'instagram' : 'tiktok', resolvedUrl: url, directUrl: fileUrl };
+          directCache.set(url, info); return info;
+        }
+      } else console.log('[ig] rapidapi fetch HTTP', r.status);
+    } catch (e) { console.log('[ig] rapidapi fetch error', e.name || e.message); }
+  }
   return null;
 }
 
