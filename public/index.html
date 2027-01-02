@@ -466,7 +466,8 @@ $('go').onclick = async () => {
     currentUrl = url;
     const pv = $('preview'); pv.pause(); pv.removeAttribute('src'); pv.style.display = 'none'; $('thumb').style.display = 'block';
     $('thumb').src = j.thumbnail || '';
-    document.querySelector('.thumbwrap').style.display = j.thumbnail ? 'block' : 'none';
+    document.querySelector('.thumbwrap').style.display = 'block';
+    if (!j.thumbnail) { const pv = $('preview'); pv.src = '/api/download?url=' + encodeURIComponent(url) + '&q=480'; pv.preload = 'metadata'; pv.style.display = 'block'; $('thumb').style.display = 'none'; pv.onloadedmetadata = () => { try { pv.currentTime = 0.1; } catch (e) {} }; }
     $('title').textContent = j.title;
     const mins = j.duration ? Math.floor(j.duration / 60) + ':' + String(j.duration % 60).padStart(2, '0') : '';
     $('meta').textContent = [j.platform, j.uploader, mins].filter(Boolean).join(' · ');
