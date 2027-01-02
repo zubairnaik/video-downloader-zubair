@@ -248,6 +248,12 @@ button:active{transform:scale(.96)}
 .tick path{stroke:#22c55e;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:16;stroke-dashoffset:16;animation:draw .45s .35s ease forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.dl{position:relative;overflow:hidden}
+.dl.downloading{min-height:92px}
+.dl .btnthumb{width:104px;height:58px;object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.65);box-shadow:0 6px 22px rgba(0,0,0,.45);animation:slidein .45s cubic-bezier(.2,.8,.2,1) both}
+.dl .btnlabel{display:block;margin-top:7px;font-weight:700}
+.dl .btnbar{position:absolute;left:0;bottom:0;height:5px;width:var(--p,0%);background:linear-gradient(90deg,#22c55e,#3b82f6,#a855f7);transition:width .25s ease}
 </style>
 </head>
 <body>
@@ -455,13 +461,15 @@ $('go').onclick = async () => {
 };
 $('dl').onclick = async () => {
   if (!currentUrl) return;
-  const btn = $('dl'); btn.disabled = true;
+  const btn = $('dl'); btn.disabled = true; btn.classList.add('downloading'); btn.style.setProperty('--p','0%');
+  const thumbSrc = $('thumb').src;
   const t0 = Date.now(); let received = 0, total = 0, phase = 'Preparing your video...';
   const tick = () => {
     const mb = (received / 1048576).toFixed(1);
     const pct = total ? ' · ' + Math.min(100, Math.round(received / total * 100)) + '%' : '';
     show(phase + (received ? ' ' + mb + ' MB' + pct : ''), 'ok');
-    btn.textContent = 'Downloading...' + pct;
+    btn.style.setProperty('--p', (total ? Math.min(100, Math.round(received / total * 100)) : 0) + '%');
+    btn.innerHTML = (thumbSrc ? '<img class="btnthumb" src="' + thumbSrc + '" alt="">' : '') + '<span class="btnlabel">Downloading...' + pct + (received ? ' · ' + mb + ' MB' : '') + '</span><i class="btnbar"></i>';
   };
   tick(); const int = setInterval(tick, 250);
   try {
@@ -478,7 +486,7 @@ $('dl').onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     $('msg').innerHTML = '<svg class="tick" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10"/><path d="M6.5 11.5l3 3 6-6.5"/></svg>Done. Check your downloads.'; $('msg').className = 'ok';
   } catch (e) { show(e.message, 'err'); }
-  finally { clearInterval(int); btn.disabled = false; btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg> Download Video'; }
+  finally { clearInterval(int); btn.disabled = false; btn.classList.remove('downloading'); btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg> Download Video'; }
 };
 
 // scroll reveal
